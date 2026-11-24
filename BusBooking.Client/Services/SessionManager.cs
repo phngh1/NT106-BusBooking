@@ -5,12 +5,13 @@ namespace BusBooking.Client.Services;
 
 public static class SessionManager
 {
-    public static UserInfoDto? CurrentUser { get; set; } = new UserInfoDto
-    {
-        Id = 1,
-        FullName = "Quản trị viên (Demo UI)",
-        Email = "admin@nhaxe.vn",
-        Role = UserRoles.Admin,
-        Phone = "0901234567"
-    };
+    public static UserInfoDto? CurrentUser { get; private set; }
+    public static bool IsLoggedIn => CurrentUser != null;
+    public static bool IsCustomer => CurrentUser?.Role == UserRoles.Customer;
+    public static bool IsAdmin => CurrentUser?.Role == UserRoles.Admin;
+    public static bool IsStaff => CurrentUser?.Role == UserRoles.Staff;
+    public static bool IsSupport => CurrentUser?.Role == UserRoles.Support;
+
+    public static void Login(UserInfoDto info) { CurrentUser = info; }
+    public static void Logout() { CurrentUser = null; }
 }

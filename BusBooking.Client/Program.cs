@@ -15,6 +15,6 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         ApplicationConfiguration.Initialize();
 
-        Application.Run(new AdminSupportView());
+        Application.Run(new frmMainAdmin());
     }
 }
