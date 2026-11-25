@@ -203,7 +203,3 @@ public class formDoanhThu : Form
 
     public async Task LoadAsync() => await Task.CompletedTask;
 }
-
-public class AdminRevenueView : formDoanhThu
-{
-}

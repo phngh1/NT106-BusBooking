@@ -64,9 +64,7 @@ public class formQuanLyVe : Form
             PlaceholderText = "Mã vé"
         };
 
-        _cbTrip = UiHelper.CreateStyledComboBox(143, 11, 160);
-
-        _cbStatus = UiHelper.CreateStyledComboBox(311, 11, 145);
+        _cbStatus = UiHelper.CreateStyledComboBox(145, 11, 145);
         _cbStatus.Items.AddRange(new object[]
         {
             "Tất cả trạng thái",
@@ -85,8 +83,8 @@ public class formQuanLyVe : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Location = new Point(464, 9),
-            Size = new Size(72, 38)
+            Location = new Point(300, 9),
+            Size = new Size(100, 38)
         };
         _btnSearch.Click += async (_, _) => { _page = 1; await LoadAsync(); };
 
@@ -97,9 +95,9 @@ public class formQuanLyVe : Form
             IconSize = 13,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Size = new Size(124, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 124, 9)
+            Location = new Point(toolbar.Width - 170, 9)
         };
         _btnCounterBook.Click += async (_, _) =>
         {
@@ -115,9 +113,9 @@ public class formQuanLyVe : Form
             FillColor = AppTheme.SuccessBg,
             HoverColor = Color.FromArgb(187, 247, 208),
             ForeColor = AppTheme.SuccessFg,
-            Size = new Size(120, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 252, 9)
+            Location = new Point(toolbar.Width - 350, 9)
         };
         _btnConfirm.Click += async (_, _) => await ConfirmSelectedAsync();
 
@@ -128,9 +126,9 @@ public class formQuanLyVe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(94, 38),
+            Size = new Size(130, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 354, 9)
+            Location = new Point(toolbar.Width - 490, 9)
         };
         _btnDetail.Click += async (_, _) => await ShowDetailAsync();
 
@@ -190,8 +188,4 @@ public class formQuanLyVe : Form
     private async Task ConfirmSelectedAsync() => await Task.CompletedTask;
 
     private sealed record TripFilterItem(int TripId, string Label);
-}
-
-public class AdminTicketsView : formQuanLyVe
-{
 }

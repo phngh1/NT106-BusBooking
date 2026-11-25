@@ -66,7 +66,7 @@ public class formQuanLyXe : Form
             Location = new Point(0, 6),
             Size = new Size(195, 40),
             Icon = IconChar.Search,
-            PlaceholderText = "Biển số (vd: 51B)"
+            PlaceholderText = "Biển số"
         };
 
         _cbStatus = UiHelper.CreateStyledComboBox(205, 9, 165);
@@ -81,14 +81,14 @@ public class formQuanLyXe : Form
 
         _btnSearch = new ModernButton
         {
-            Text = "Lọc xe",
+            Text = "Lọc",
             Icon = IconChar.Search,
             IconSize = 13,
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
             Location = new Point(380, 7),
-            Size = new Size(96, 38)
+            Size = new Size(100, 38)
         };
         _btnSearch.Click += async (_, _) => await LoadAsync();
 
@@ -99,9 +99,9 @@ public class formQuanLyXe : Form
             IconSize = 13,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Size = new Size(124, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 124, 7)
+            Location = new Point(toolbar.Width - 170, 7)
         };
         _btnAddVehicle.Click += async (_, _) =>
         {
@@ -116,9 +116,9 @@ public class formQuanLyXe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(116, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 250, 7)
+            Location = new Point(toolbar.Width - 350, 7)
         };
         _btnEditVehicle.Click += async (_, _) => await EditSelectedAsync();
 
@@ -166,9 +166,9 @@ public class formQuanLyXe : Form
             FillColor = AppTheme.WarningBg,
             HoverColor = Color.FromArgb(253, 230, 138),
             ForeColor = AppTheme.WarningFg,
-            Size = new Size(170, 34),
+            Size = new Size(200, 34),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(maintHeader.Width - 170, 4)
+            Location = new Point(maintHeader.Width - 200, 4)
         };
         _btnAddMaintenance.Click += async (_, _) =>
         {
@@ -191,8 +191,4 @@ public class formQuanLyXe : Form
     public async Task LoadAsync() => await Task.CompletedTask;
 
     private async Task EditSelectedAsync() => await Task.CompletedTask;
-}
-
-public class AdminVehiclesView : formQuanLyXe
-{
 }

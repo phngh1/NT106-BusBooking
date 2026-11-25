@@ -65,7 +65,7 @@ public class formTongQuan : Form
             Dock = DockStyle.Fill,
             Margin = new Padding(6, 0, 6, 8)
         };
-        _kpiRevenue = new KpiCard("DOANH THU HÔM NAY", "0 đ", "Tổng thu Online & Trực tiếp", IconChar.ChartBar, AppTheme.Accent)
+        _kpiRevenue = new KpiCard("DOANH THU HÔM NAY", "0 đ", "Tổng thu", IconChar.ChartBar, AppTheme.Accent)
         {
             Dock = DockStyle.Fill,
             Margin = new Padding(10, 0, 0, 8)
@@ -110,7 +110,7 @@ public class formTongQuan : Form
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
             AutoSize = true,
-            Location = new Point(0, 8)
+            Location = new Point(0, 0)
         });
 
         _btnRefresh = new ModernButton
@@ -181,7 +181,7 @@ public class formTongQuan : Form
 
         _lblChartTitle = new Label
         {
-            Text = "Tỷ trọng doanh thu (Online vs Trực tiếp)",
+            Text = "Tỷ trọng doanh thu",
             Font = AppTheme.CardTitleFont,
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
@@ -212,8 +212,4 @@ public class formTongQuan : Form
     private async Task LoadUpcomingPageAsync() => await Task.CompletedTask;
 
     private async Task LoadChartAsync(DashboardStatsDto stats) => await Task.CompletedTask;
-}
-
-public class AdminDashboardView : formTongQuan
-{
 }

@@ -155,7 +155,3 @@ public class formTraCuuKhachHang : Form
 
     private async Task LoadCustomerDetailAsync(int customerId) => await Task.CompletedTask;
 }
-
-public class AdminCustomersView : formTraCuuKhachHang
-{
-}

@@ -50,7 +50,7 @@ public class formNoiDungHoTro : Form
         var chatHeader = new DoubleBufferedPanel
         {
             Dock = DockStyle.Top,
-            Height = 68,
+            Height = 95,
             Width = 600,
             BackColor = AppTheme.CardSurface,
             Padding = new Padding(16, 12, 16, 12)
@@ -67,9 +67,10 @@ public class formNoiDungHoTro : Form
             Font = AppTheme.CardTitleFont,
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
-            AutoEllipsis = true,
-            Location = new Point(16, 20),
-            Size = new Size(250, 26)
+            AutoSize = false,
+            AutoEllipsis = false,
+            Location = new Point(10, 10),
+            Size = new Size(100, 70)
         };
 
         _btnResolve = new ModernButton
@@ -80,9 +81,9 @@ public class formNoiDungHoTro : Form
             FillColor = AppTheme.SuccessBg,
             HoverColor = Color.FromArgb(187, 247, 208),
             ForeColor = AppTheme.SuccessFg,
-            Size = new Size(106, 34),
+            Size = new Size(150, 34),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(chatHeader.Width - 118, 16)
+            Location = new Point(chatHeader.Width - 160, 54)
         };
 
         _btnClaim = new ModernButton
@@ -93,9 +94,9 @@ public class formNoiDungHoTro : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Size = new Size(116, 34),
+            Size = new Size(150, 34),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(chatHeader.Width - 242, 16)
+            Location = new Point(chatHeader.Width - 160, 10)
         };
 
         chatHeader.Resize += (_, _) => _lblChatHeader.Width = Math.Max(100, _btnClaim.Left - 24);
@@ -307,8 +308,4 @@ public class formHoTroKhachHang : Form
     }
 
     public async Task LoadAsync() => await Task.CompletedTask;
-}
-
-public class AdminSupportView : formHoTroKhachHang
-{
 }

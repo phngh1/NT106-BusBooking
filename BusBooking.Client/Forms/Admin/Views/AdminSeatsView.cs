@@ -113,7 +113,3 @@ public class formGhe : Form
 
     private sealed record TripSelectOption(int TripId, string Display);
 }
-
-public class AdminSeatsView : formGhe
-{
-}

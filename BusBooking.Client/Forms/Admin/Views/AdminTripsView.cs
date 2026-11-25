@@ -60,14 +60,12 @@ public class formQuanLyChuyenXe : Form
         _txtCode = new ModernTextBox
         {
             Location = new Point(0, 8),
-            Size = new Size(135, 40),
+            Size = new Size(160, 40),
             Icon = IconChar.Search,
             PlaceholderText = "Mã chuyến"
         };
 
-        _cbRoute = UiHelper.CreateStyledComboBox(143, 11, 165);
-
-        _cbStatus = UiHelper.CreateStyledComboBox(316, 11, 145);
+        _cbStatus = UiHelper.CreateStyledComboBox(170, 11, 145);
         _cbStatus.Items.AddRange(new object[]
         {
             "Tất cả trạng thái",
@@ -86,8 +84,8 @@ public class formQuanLyChuyenXe : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Location = new Point(469, 9),
-            Size = new Size(72, 38)
+            Location = new Point(330, 9),
+            Size = new Size(100, 38)
         };
         _btnSearch.Click += async (_, _) => { _page = 1; await LoadAsync(); };
 
@@ -98,9 +96,9 @@ public class formQuanLyChuyenXe : Form
             IconSize = 13,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Size = new Size(130, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 130, 9)
+            Location = new Point(toolbar.Width - 170, 9)
         };
         _btnAdd.Click += async (_, _) =>
         {
@@ -115,9 +113,9 @@ public class formQuanLyChuyenXe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(118, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 256, 9)
+            Location = new Point(toolbar.Width - 350, 9)
         };
         _btnEdit.Click += async (_, _) => await EditSelectedAsync();
 
@@ -129,9 +127,9 @@ public class formQuanLyChuyenXe : Form
             FillColor = AppTheme.SubtleBg,
             HoverColor = AppTheme.CardBorder,
             ForeColor = AppTheme.TextSecondary,
-            Size = new Size(110, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 374, 9)
+            Location = new Point(toolbar.Width - 530, 9)
         };
         _btnViewSeats.Click += (_, _) =>
         {
@@ -191,8 +189,4 @@ public class formQuanLyChuyenXe : Form
     public async Task LoadAsync() => await Task.CompletedTask;
 
     private async Task EditSelectedAsync() => await Task.CompletedTask;
-}
-
-public class AdminTripsView : formQuanLyChuyenXe
-{
 }

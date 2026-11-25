@@ -32,7 +32,7 @@ public class frmMainAdmin : Form
 
     public frmMainAdmin()
     {
-        string role = SessionManager.CurrentUser?.Role ?? UserRoles.Staff;
+        string role = SessionManager.CurrentUser?.Role ?? UserRoles.Admin;
 
         Text = $"BusBooking Admin Panel - [{role}]";
         Size = new Size(1360, 840);
@@ -86,17 +86,6 @@ public class frmMainAdmin : Form
             AutoSize = true,
             Location = new Point(48, 6)
         });
-        brandPanel.Controls.Add(new Label
-        {
-            Text = "ADMIN & OPERATIONS",
-            Font = new Font("Segoe UI Semibold", 8f),
-            ForeColor = AppTheme.SidebarMuted,
-            BackColor = AppTheme.SidebarBg,
-            UseMnemonic = false,
-            AutoSize = true,
-            Location = new Point(50, 36)
-        });
-
         var bottomUserPanel = new RoundedCardPanel
         {
             Dock = DockStyle.Bottom,

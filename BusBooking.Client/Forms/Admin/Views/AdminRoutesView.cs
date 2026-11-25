@@ -58,7 +58,7 @@ public class formQuanLyTuyenXe : Form
             Location = new Point(0, 8),
             Size = new Size(195, 40),
             Icon = IconChar.Search,
-            PlaceholderText = "Mã tuyến (vd: T001)"
+            PlaceholderText = "Mã tuyến"
         };
 
         _cbStatus = UiHelper.CreateStyledComboBox(205, 11, 175);
@@ -74,7 +74,7 @@ public class formQuanLyTuyenXe : Form
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
             Location = new Point(390, 9),
-            Size = new Size(88, 38)
+            Size = new Size(100, 38)
         };
 
         _btnAdd = new ModernButton
@@ -84,9 +84,9 @@ public class formQuanLyTuyenXe : Form
             IconSize = 13,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Size = new Size(140, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 140, 9)
+            Location = new Point(toolbar.Width - 180, 9)
         };
 
         _btnEdit = new ModernButton
@@ -96,9 +96,9 @@ public class formQuanLyTuyenXe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(130, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 280, 9)
+            Location = new Point(toolbar.Width - 370, 9)
         };
 
         toolbar.Controls.AddRange(new Control[] { _txtCode, _cbStatus, _btnSearch, _btnEdit, _btnAdd });
@@ -146,8 +146,4 @@ public class formQuanLyTuyenXe : Form
     public async Task LoadAsync() => await Task.CompletedTask;
 
     private async Task EditSelectedAsync() => await Task.CompletedTask;
-}
-
-public class AdminRoutesView : formQuanLyTuyenXe
-{
 }

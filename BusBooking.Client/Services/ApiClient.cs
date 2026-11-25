@@ -16,7 +16,7 @@ namespace BusBooking.Client.Services
     public static class ApiClient
     {
         private static readonly HttpClient _httpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20) };
-        private static readonly HttpClient _externalHttpClient = new HttpClient();
+        private static readonly HttpClient _externalHttpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20)};
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions() { PropertyNameCaseInsensitive = true };
         public static string BaseUrl { get; set; } = "http://localhost:5000";
         public static string? Token { get; set; }

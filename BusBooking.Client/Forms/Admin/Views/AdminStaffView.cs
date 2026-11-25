@@ -32,35 +32,43 @@ public class formQuanLyTruyCap : Form
             RowCount = 1,
             BackColor = AppTheme.CanvasBg
         };
-        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
-        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
+        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 66f));
+        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34f));
 
         var accCard = new RoundedCardPanel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 10, 0),
+            Margin = new Padding(20, 0, 0, 0),
             CornerRadius = 12,
             SurfaceColor = AppTheme.CardSurface,
             BorderColor = AppTheme.CardBorder,
             Padding = new Padding(16)
         };
 
-        var accHeader = new DoubleBufferedPanel
+        var accHeader = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             Height = 48,
-            Width = 600,
-            BackColor = AppTheme.CardSurface
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.CardSurface,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
         };
-        accHeader.Controls.Add(new Label
+        accHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        accHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        accHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        var lblAccTitle = new Label
         {
             Text = "Danh sách tài khoản nhân viên",
             Font = AppTheme.CardTitleFont,
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(0, 10)
-        });
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true
+        };
 
         _btnLock = new ModernButton
         {
@@ -70,9 +78,8 @@ public class formQuanLyTruyCap : Form
             FillColor = AppTheme.DangerBg,
             HoverColor = Color.FromArgb(254, 202, 202),
             ForeColor = AppTheme.DangerFg,
-            Size = new Size(146, 36),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(accHeader.Width - 146, 4)
+            Size = new Size(176, 36),
+            Margin = new Padding(0)
         };
 
         _btnRefresh = new ModernButton
@@ -83,12 +90,26 @@ public class formQuanLyTruyCap : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Size = new Size(96, 36),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(accHeader.Width - 252, 4)
+            Size = new Size(100, 36),
+            Margin = new Padding(0, 0, 8, 0)
         };
 
-        accHeader.Controls.AddRange(new Control[] { _btnRefresh, _btnLock });
+        var accActions = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Anchor = AnchorStyles.Right,
+            BackColor = AppTheme.CardSurface,
+            Margin = new Padding(8, 0, 0, 0),
+            Padding = new Padding(0)
+        };
+        accActions.Controls.Add(_btnRefresh);
+        accActions.Controls.Add(_btnLock);
+
+        accHeader.Controls.Add(lblAccTitle, 0, 0);
+        accHeader.Controls.Add(accActions, 1, 0);
 
         _dgvAccounts = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgvAccounts, "Status");
@@ -134,8 +155,4 @@ public class formQuanLyTruyCap : Form
     public async Task LoadAsync() => await Task.CompletedTask;
 
     private async Task LockSelectedAsync() => await Task.CompletedTask;
-}
-
-public class AdminStaffView : formQuanLyTruyCap
-{
 }
