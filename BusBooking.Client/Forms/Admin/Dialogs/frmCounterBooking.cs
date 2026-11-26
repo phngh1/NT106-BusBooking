@@ -159,8 +159,3 @@ public class formDatVeMoi : Form
     private sealed record TripSelectItem(int TripId, string Display);
     private sealed record SeatSelectItem(int SeatId, string Display);
 }
-
-public class frmCounterBooking : formDatVeMoi
-{
-    public frmCounterBooking(int? presetTripId = null, int? presetSeatId = null) : base(presetTripId, presetSeatId) { }
-}
