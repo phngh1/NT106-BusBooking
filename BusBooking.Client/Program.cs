@@ -15,6 +15,32 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         ApplicationConfiguration.Initialize();
 
-        Application.Run(new frmMainAdmin());
+        while (true)
+        {
+            SessionManager.Logout();
+
+            using var loginForm = new frmLogin();
+
+            if (loginForm.ShowDialog() != DialogResult.OK || !SessionManager.IsLoggedIn)
+            {
+                break;
+            }
+
+            Form mainForm;
+            if (SessionManager.CurrentUser?.Role == null)
+            {
+                continue;
+            }
+            else if (SessionManager.CurrentUser.Role == UserRoles.Customer)
+            {
+                mainForm = new frmMainCustomer();
+            }
+            else
+            {
+                mainForm = new frmMainAdmin();
+            }
+
+            using (mainForm) { Application.Run(mainForm); }
+        }
     }
 }
