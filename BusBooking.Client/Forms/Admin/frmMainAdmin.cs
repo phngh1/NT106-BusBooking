@@ -16,7 +16,6 @@ public class frmMainAdmin : Form
     private readonly DoubleBufferedPanel _pnlContent;
     private readonly FlowLayoutPanel _menuFlow;
     private readonly Label _lblPageTitle;
-    private readonly BadgeLabel _wsBadge;
     private readonly List<ModernButton> _menuButtons = new();
 
     private readonly formTongQuan _dashboardForm;
@@ -168,12 +167,6 @@ public class frmMainAdmin : Form
             Location = new Point(24, 15)
         };
 
-        _wsBadge = new BadgeLabel
-        {
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(pnlTop.Width - 220, 19)
-        };
-
         var roleBadge = new BadgeLabel
         {
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
@@ -181,11 +174,10 @@ public class frmMainAdmin : Form
         };
         roleBadge.SetColors(role, AppTheme.PrimarySoft, AppTheme.Primary);
 
-        pnlTop.Controls.AddRange(new Control[] { _lblPageTitle, _wsBadge, roleBadge });
+        pnlTop.Controls.AddRange(new Control[] { _lblPageTitle, roleBadge });
         pnlTop.Resize += (_, _) =>
         {
             roleBadge.Location = new Point(pnlTop.Width - roleBadge.Width - 22, 19);
-            _wsBadge.Location = new Point(roleBadge.Left - _wsBadge.Width - 10, 19);
         };
 
         _pnlContent = new DoubleBufferedPanel

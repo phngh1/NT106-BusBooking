@@ -106,7 +106,3 @@ public class formBaoTri : Form
 
     private async Task SaveAsync() => await Task.CompletedTask;
 }
-
-public class frmMaintenanceDialog : formBaoTri
-{
-}
