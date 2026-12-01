@@ -112,7 +112,7 @@ public class frmDatMatKhauMoi : Form
 
         await UiHelper.RunButtonActionAsync(_btnConfirm, "Đang cập nhật...", async () =>
         {
-            var res = await ApiService.PostAsync<object>("api/auth/forgot-password/reset", new ResetPasswordRequest
+            var res = await ApiClient.PostAsync<object>("api/auth/forgot-password/reset", new ResetPasswordRequest
             {
                 TempToken = _tempToken,
                 NewPassword = _txtNewPassword.Text

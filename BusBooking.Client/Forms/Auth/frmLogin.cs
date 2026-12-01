@@ -158,6 +158,49 @@ public class frmLogin : Form
             Size = new Size(392, 46)
         };
 
+        _btnLogin.Click += async (_, _) =>
+        {
+            _lblError.Visible = false;
+
+            var email = _txtEmail.Text.Trim();
+            var password = _txtPassword.Text;
+            if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            {
+                _lblError.Text = "Vui lòng nhập email và mật khẩu.";
+                _lblError.Visible = true;
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_txtServerUrl.Text))
+                ApiClient.BaseUrl = _txtServerUrl.Text.Trim();
+
+            _btnLogin.Enabled = false;
+            try
+            {
+                var res = await ApiClient.PostAsync<LoginResponseData>(
+                    "api/auth/login",
+                    new LoginRequest { Email = email, Password = password });
+
+                if (res.Success && res.Data != null)
+                {
+                    SessionManager.Login(res.Data);
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                else
+                {
+                    _lblError.Text = res.Message;
+                    _lblError.Visible = true;
+                }
+            }
+            finally
+            {
+                _btnLogin.Enabled = true;
+            }
+        };
+
+
+
         var lnkForgot = new LinkLabel
         {
             Text = "Quên mật khẩu?",

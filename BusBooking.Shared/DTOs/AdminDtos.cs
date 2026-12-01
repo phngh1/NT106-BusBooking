@@ -245,11 +245,27 @@ public class AdminTicketDetailDto
     public string PickupPoint { get; set; } = string.Empty;
     public string DropoffPoint { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
+
+    // Thông tin hủy (chỉ có khi vé đã bị hủy bởi nhân viên).
+    public DateTime? CancelledAt { get; set; }
+    public string? CancelledByName { get; set; }
+    public string? CancelReason { get; set; }
+}
+
+public class CancelTicketRequest
+{
+    /// <summary>Lý do hủy vé (bắt buộc).</summary>
+    public string Reason { get; set; } = string.Empty;
 }
 
 public class CounterBookingRequest
 {
     public int TripId { get; set; }
+
+    /// <summary>Danh sách ghế trong một đơn hàng tại quầy (tối đa BookingLimits.MaxSeatsPerOrder).</summary>
+    public List<int> SeatIds { get; set; } = new();
+
+    /// <summary>Giữ để tương thích ngược: dùng khi SeatIds rỗng.</summary>
     public int SeatId { get; set; }
     public string PassengerName { get; set; } = string.Empty;
     public string PassengerPhone { get; set; } = string.Empty;
@@ -260,14 +276,10 @@ public class CounterBookingRequest
 
 public class CreateTicketResponseData
 {
-    public int TicketId { get; set; }
-    public string TicketCode { get; set; } = string.Empty;
-}
-
-public class ConfirmTicketResponseData
-{
-    public int TicketId { get; set; }
-    public string Status { get; set; } = string.Empty;
+    public int OrderId { get; set; }
+    public string OrderCode { get; set; } = string.Empty;
+    public decimal TotalAmount { get; set; }
+    public List<OrderTicketDto> Tickets { get; set; } = new();
 }
 
 // ---------------- 7. STAFF & PERMISSIONS ----------------
@@ -296,6 +308,14 @@ public class LockStaffResponseData
 {
     public int AccountId { get; set; }
     public string Status { get; set; } = string.Empty;
+}
+
+public class CreateStaffRequest
+{
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
 }
 
 // ---------------- 8. CUSTOMERS ----------------
@@ -332,15 +352,13 @@ public class RevenueReportDto
     public string FromDate { get; set; } = string.Empty;
     public string ToDate { get; set; } = string.Empty;
     public decimal TotalRevenue { get; set; }
-    public decimal OnlineRevenue { get; set; }
-    public decimal OfflineRevenue { get; set; }
+    public int TicketsSold { get; set; }
     public List<DailyRevenueDto> Details { get; set; } = new();
 }
 
 public class DailyRevenueDto
 {
     public string Date { get; set; } = string.Empty;
-    public decimal Online { get; set; }
-    public decimal Offline { get; set; }
+    public int TicketsSold { get; set; }
     public decimal Total { get; set; }
 }

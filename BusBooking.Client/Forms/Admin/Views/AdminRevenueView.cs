@@ -93,7 +93,7 @@ public class formDoanhThu : Form
         };
         for (int i = 0; i < 3; i++) kpiRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
 
-        _kpiTotal = new KpiCard("TỔNG DOANH THU", "0 đ", "Vé Đã thanh toán & Đã xác nhận", IconChar.ChartPie, AppTheme.PrimaryDark)
+        _kpiTotal = new KpiCard("TỔNG DOANH THU", "0 đ", "Vé Đã thanh toán", IconChar.ChartPie, AppTheme.PrimaryDark)
         {
             Dock = DockStyle.Fill,
             Margin = new Padding(0, 0, 10, 0)

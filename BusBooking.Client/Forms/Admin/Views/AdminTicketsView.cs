@@ -70,7 +70,6 @@ public class formQuanLyVe : Form
             "Tất cả trạng thái",
             TicketStatuses.PendingPayment,
             TicketStatuses.Paid,
-            TicketStatuses.Confirmed,
             TicketStatuses.Cancelled
         });
         _cbStatus.SelectedIndex = 0;
