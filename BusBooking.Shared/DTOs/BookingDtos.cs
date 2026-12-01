@@ -23,6 +23,9 @@ public class TripSeatsResponseData
     public List<TripSeatDto> Seats { get; set; } = new();
     public List<RoutePointDto> PickupPoints { get; set; } = new();
     public List<RoutePointDto> DropoffPoints { get; set; } = new();
+
+    /// <summary>Hạn giữ các ghế người dùng hiện tại đang chọn (null nếu không giữ ghế nào).</summary>
+    public DateTime? MyHoldExpiresAt { get; set; }
 }
 
 public class TripSeatDto
@@ -31,6 +34,16 @@ public class TripSeatDto
     public string SeatCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public decimal Price { get; set; }
+
+    /// <summary>Ghế đang do chính người dùng hiện tại giữ (bấm chọn trên sơ đồ, chưa tạo đơn).</summary>
+    public bool HeldByMe { get; set; }
+}
+
+/// <summary>Kết quả giữ ghế khi khách bấm chọn trên sơ đồ.</summary>
+public class SeatHoldResponseData
+{
+    public int SeatId { get; set; }
+    public DateTime HeldUntil { get; set; }
 }
 
 public class RoutePointDto
@@ -45,7 +58,13 @@ public class RoutePointDto
 public class CreateBookingRequest
 {
     public int TripId { get; set; }
+
+    /// <summary>Danh sách ghế trong một đơn hàng (tối đa BookingLimits.MaxSeatsPerOrder).</summary>
+    public List<int> SeatIds { get; set; } = new();
+
+    /// <summary>Giữ để tương thích ngược: dùng khi SeatIds rỗng.</summary>
     public int SeatId { get; set; }
+
     public string PassengerName { get; set; } = string.Empty;
     public string PassengerPhone { get; set; } = string.Empty;
     public string? PassengerEmail { get; set; }
@@ -53,12 +72,22 @@ public class CreateBookingRequest
     public int DropoffPointId { get; set; }
 }
 
-public class BookingResponseData
+/// <summary>Một vé (một ghế) nằm trong đơn hàng.</summary>
+public class OrderTicketDto
 {
     public int TicketId { get; set; }
     public string TicketCode { get; set; } = string.Empty;
+    public string SeatCode { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+}
+
+public class BookingResponseData
+{
+    public int OrderId { get; set; }
+    public string OrderCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
+    public List<OrderTicketDto> Tickets { get; set; } = new();
     public PaymentInfoDto Payment { get; set; } = new();
 }
 
@@ -89,16 +118,16 @@ public class MomoIpnRequest
 
 public class PaymentStatusResponseData
 {
-    public int TicketId { get; set; }
-    public string TicketCode { get; set; } = string.Empty;
+    public int OrderId { get; set; }
+    public string OrderCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public DateTime? PaidAt { get; set; }
 }
 
 public class PaymentConfirmedEventDto
 {
-    public int TicketId { get; set; }
-    public string TicketCode { get; set; } = string.Empty;
+    public int OrderId { get; set; }
+    public string OrderCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
 }
 

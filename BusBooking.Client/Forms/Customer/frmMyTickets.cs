@@ -60,7 +60,6 @@ public class frmMyTickets : Form
             "Tất cả trạng thái",
             TicketStatuses.PendingPayment,
             TicketStatuses.Paid,
-            TicketStatuses.Confirmed,
             TicketStatuses.Cancelled
         });
 

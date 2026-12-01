@@ -18,6 +18,7 @@ IF OBJECT_ID('SupportMessages', 'U') IS NOT NULL DROP TABLE SupportMessages;
 IF OBJECT_ID('SupportTickets', 'U') IS NOT NULL DROP TABLE SupportTickets;
 IF OBJECT_ID('Notifications', 'U') IS NOT NULL DROP TABLE Notifications;
 IF OBJECT_ID('Tickets', 'U') IS NOT NULL DROP TABLE Tickets;
+IF OBJECT_ID('Orders', 'U') IS NOT NULL DROP TABLE Orders;
 IF OBJECT_ID('TripSeats', 'U') IS NOT NULL DROP TABLE TripSeats;
 IF OBJECT_ID('Trips', 'U') IS NOT NULL DROP TABLE Trips;
 IF OBJECT_ID('MaintenanceSchedules', 'U') IS NOT NULL DROP TABLE MaintenanceSchedules;
@@ -146,6 +147,7 @@ CREATE TABLE TripSeats (
     SeatCode VARCHAR(10) NOT NULL,
     Status NVARCHAR(30) NOT NULL DEFAULT N'Trống',
     LockedUntil DATETIME2 NULL,
+    HeldByUserId INT NULL,
     RowVersion ROWVERSION NULL,
     CONSTRAINT FK_TripSeats_Trips FOREIGN KEY (TripId) REFERENCES Trips(Id) ON DELETE CASCADE,
     CONSTRAINT UQ_TripSeats_TripId_SeatCode UNIQUE (TripId, SeatCode),
@@ -153,13 +155,39 @@ CREATE TABLE TripSeats (
 );
 CREATE NONCLUSTERED INDEX IX_TripSeats_TripId_Status ON TripSeats(TripId, Status);
 
--- 10. Tickets
+-- 10a. Orders (Đơn hàng: một lần đặt + một lần thanh toán cho nhiều ghế; mỗi ghế là một vé)
+CREATE TABLE Orders (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    OrderCode NVARCHAR(30) NOT NULL UNIQUE,
+    TripId INT NOT NULL,
+    CustomerId INT NULL,
+    ContactName NVARCHAR(150) NOT NULL,
+    ContactPhone NVARCHAR(20) NOT NULL,
+    ContactEmail NVARCHAR(150) NULL,
+    TotalAmount DECIMAL(18,2) NOT NULL,
+    Channel NVARCHAR(20) NOT NULL,
+    Status NVARCHAR(30) NOT NULL,
+    PaymentMethod NVARCHAR(50) NULL,
+    PaymentTransId BIGINT NULL,
+    PaidAt DATETIME2 NULL,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_Orders_Trips FOREIGN KEY (TripId) REFERENCES Trips(Id),
+    CONSTRAINT FK_Orders_Users FOREIGN KEY (CustomerId) REFERENCES Users(Id),
+    CONSTRAINT CK_Orders_Channel CHECK (Channel IN ('Online', N'Trực tiếp')),
+    CONSTRAINT CK_Orders_Status CHECK (Status IN (N'Chờ thanh toán', N'Đã thanh toán', N'Đã hủy'))
+);
+CREATE NONCLUSTERED INDEX IX_Orders_CustomerId ON Orders(CustomerId);
+CREATE NONCLUSTERED INDEX IX_Orders_Status ON Orders(Status);
+CREATE NONCLUSTERED INDEX IX_Orders_TripId ON Orders(TripId);
+
+-- 10b. Tickets
 CREATE TABLE Tickets (
     Id INT IDENTITY(1,1) PRIMARY KEY,
     TicketCode VARCHAR(30) NOT NULL UNIQUE,
     TripId INT NOT NULL,
     SeatId INT NOT NULL,
     CustomerId INT NULL,
+    OrderId INT NULL,
     PassengerName NVARCHAR(150) NOT NULL,
     PassengerPhone VARCHAR(20) NOT NULL,
     PassengerEmail NVARCHAR(150) NULL,
@@ -172,17 +200,23 @@ CREATE TABLE Tickets (
     PaymentTransId BIGINT NULL,
     PaidAt DATETIME2 NULL,
     CreatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
+    CancelledAt DATETIME2 NULL,
+    CancelledByUserId INT NULL,
+    CancelledByName NVARCHAR(200) NULL,
+    CancelReason NVARCHAR(500) NULL,
     CONSTRAINT FK_Tickets_Trips FOREIGN KEY (TripId) REFERENCES Trips(Id),
     CONSTRAINT FK_Tickets_TripSeats FOREIGN KEY (SeatId) REFERENCES TripSeats(Id),
     CONSTRAINT FK_Tickets_Users FOREIGN KEY (CustomerId) REFERENCES Users(Id),
+    CONSTRAINT FK_Tickets_Orders FOREIGN KEY (OrderId) REFERENCES Orders(Id),
     CONSTRAINT FK_Tickets_PickupPoint FOREIGN KEY (PickupPointId) REFERENCES RoutePoints(Id),
     CONSTRAINT FK_Tickets_DropoffPoint FOREIGN KEY (DropoffPointId) REFERENCES RoutePoints(Id),
     CONSTRAINT CK_Tickets_Channel CHECK (Channel IN ('Online', N'Trực tiếp')),
-    CONSTRAINT CK_Tickets_Status CHECK (Status IN (N'Chờ thanh toán', N'Đã thanh toán', N'Đã xác nhận', N'Đã hủy'))
+    CONSTRAINT CK_Tickets_Status CHECK (Status IN (N'Chờ thanh toán', N'Đã thanh toán', N'Đã hủy'))
 );
 CREATE NONCLUSTERED INDEX IX_Tickets_CustomerId ON Tickets(CustomerId);
 CREATE NONCLUSTERED INDEX IX_Tickets_TripId ON Tickets(TripId);
 CREATE NONCLUSTERED INDEX IX_Tickets_Status ON Tickets(Status);
+CREATE NONCLUSTERED INDEX IX_Tickets_OrderId ON Tickets(OrderId);
 
 -- 11. Notifications
 CREATE TABLE Notifications (

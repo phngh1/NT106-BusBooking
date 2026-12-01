@@ -34,7 +34,7 @@ public class frmPaymentQR : Form
     {
         _booking = booking;
 
-        Text = $"Thanh toán MoMo - Vé {booking.TicketCode}";
+        Text = $"Thanh toán MoMo - Vé {booking.OrderCode}";
         var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
         Size = new Size(540, Math.Min(700, Math.Max(560, workArea.Height - 24)));
         StartPosition = FormStartPosition.CenterParent;
@@ -90,7 +90,7 @@ public class frmPaymentQR : Form
 
         var lblOrder = new Label
         {
-            Text = $"Mã vé: {booking.TicketCode}  •  Đơn: {booking.Payment.OrderId}",
+            Text = $"Mã vé: {booking.OrderCode}  •  Đơn: {booking.Payment.OrderId}",
             Font = AppTheme.CaptionFont,
             ForeColor = Color.FromArgb(252, 231, 243),
             BackColor = AppTheme.MomoBrand,
@@ -111,7 +111,7 @@ public class frmPaymentQR : Form
         };
         string summaryLine1 = trip != null
             ? $"{trip.Origin} → {trip.Destination} ({trip.DepartureTime:HH:mm dd/MM})"
-            : $"Vé đặt chỗ #{booking.TicketCode}";
+            : $"Vé đặt chỗ #{booking.OrderCode}";
         string summaryLine2 = $"Ghế: {seatCode ?? "--"}   •   Hành khách: {passengerName ?? SessionManager.CurrentUser?.FullName ?? "--"}";
 
         ticketSummary.Controls.Add(new Label
@@ -226,13 +226,13 @@ public class frmPaymentQR : Form
         };
         _pollTimer.Start();
 
-        SignalRService.Instance.PaymentConfirmed += OnRealtimePaymentConfirmed;
+        //SignalRService.Instance.PaymentConfirmed += OnRealtimePaymentConfirmed;
         Load += async (_, _) => await TryLoadRemoteQrImageAsync();
         FormClosed += (_, _) =>
         {
             _pollTimer.Stop();
             _pollTimer.Dispose();
-            SignalRService.Instance.PaymentConfirmed -= OnRealtimePaymentConfirmed;
+            //SignalRService.Instance.PaymentConfirmed -= OnRealtimePaymentConfirmed;
         };
     }
 

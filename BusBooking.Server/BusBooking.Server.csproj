@@ -5,6 +5,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RollForward>Major</RollForward>
+    <!-- Khong tao BusBooking.Server.exe: antivirus (Avast) hay chan file apphost chua ky so,
+         lam build loi MSB3021. Server van chay binh thuong qua 'dotnet run' / 'dotnet BusBooking.Server.dll'. -->
+    <UseAppHost>false</UseAppHost>
+    <!-- Bí mật (Smtp:User, Smtp:Pass...) lưu bằng 'dotnet user-secrets', nằm ngoài repo. -->
+    <UserSecretsId>busbooking-server-3f6c1d2a-8b4e-4c7a-9d15-2e7b6a0c9f41</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

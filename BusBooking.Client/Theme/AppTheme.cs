@@ -104,7 +104,7 @@ public static class AppTheme
             TicketStatuses.Paid or AccountStatuses.Active or TripStatuses.Completed
                 or SupportTicketStatuses.Resolved => (SuccessBg, SuccessFg),
 
-            TicketStatuses.Confirmed or TripStatuses.Running or BookingChannels.Online
+            TripStatuses.Running or BookingChannels.Online
                 or SupportTicketStatuses.Processing => (InfoBg, InfoFg),
 
             TicketStatuses.PendingPayment or SeatStatuses.Pending or VehicleStatuses.Maintenance

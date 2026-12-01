@@ -88,13 +88,20 @@ public static class BookingChannels
 }
 
 /// <summary>
+/// Giới hạn đặt vé: một đơn hàng gom nhiều ghế (mỗi ghế là một vé riêng).
+/// </summary>
+public static class BookingLimits
+{
+    public const int MaxSeatsPerOrder = 5;
+}
+
+/// <summary>
 /// Trạng thái vé xe.
 /// </summary>
 public static class TicketStatuses
 {
     public const string PendingPayment = "Chờ thanh toán";
     public const string Paid = "Đã thanh toán";
-    public const string Confirmed = "Đã xác nhận";
     public const string Cancelled = "Đã hủy";
 }
 
@@ -128,4 +135,5 @@ public static class NotificationTypes
     public const string TripReminder = "TripReminder";
     public const string TripUpdated = "TripUpdated";
     public const string TripCancelled = "TripCancelled";
+    public const string TicketCancelled = "TicketCancelled";
 }
