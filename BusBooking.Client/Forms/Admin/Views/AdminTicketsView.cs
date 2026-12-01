@@ -12,7 +12,7 @@ using FontAwesome.Sharp;
 namespace BusBooking.Client.Forms.Admin.Views;
 
 /// <summary>
-/// Quản lý vé (formQuanLyVe) - Tra cứu theo mã vé, chuyến, trạng thái, xem chi tiết, xác nhận vé & đặt vé tại quầy.
+/// Quản lý vé (formQuanLyVe) - Tra cứu theo mã vé, chuyến, trạng thái, xem chi tiết & đặt vé tại quầy.
 /// </summary>
 public class formQuanLyVe : Form
 {
@@ -21,7 +21,6 @@ public class formQuanLyVe : Form
     private readonly ComboBox _cbStatus;
     private readonly ModernButton _btnSearch;
     private readonly ModernButton _btnDetail;
-    private readonly ModernButton _btnConfirm;
     private readonly ModernButton _btnCounterBook;
     private readonly DataGridView _dgv;
     private readonly ModernButton _btnPrev;
@@ -96,27 +95,13 @@ public class formQuanLyVe : Form
             HoverColor = AppTheme.AccentHover,
             Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 170, 9)
+            Location = new Point(toolbar.Width - 310, 9)
         };
         _btnCounterBook.Click += async (_, _) =>
         {
             using var dlg = new formDatVeMoi();
             if (dlg.ShowDialog(FindForm()) == DialogResult.OK) await LoadAsync();
         };
-
-        _btnConfirm = new ModernButton
-        {
-            Text = "Xác nhận vé",
-            Icon = IconChar.CheckCircle,
-            IconSize = 13,
-            FillColor = AppTheme.SuccessBg,
-            HoverColor = Color.FromArgb(187, 247, 208),
-            ForeColor = AppTheme.SuccessFg,
-            Size = new Size(170, 38),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 350, 9)
-        };
-        _btnConfirm.Click += async (_, _) => await ConfirmSelectedAsync();
 
         _btnDetail = new ModernButton
         {
@@ -133,7 +118,7 @@ public class formQuanLyVe : Form
 
         toolbar.Controls.AddRange(new Control[]
         {
-            _txtCode, _cbTrip, _cbStatus, _btnSearch, _btnDetail, _btnConfirm, _btnCounterBook
+            _txtCode, _cbTrip, _cbStatus, _btnSearch, _btnDetail, _btnCounterBook
         });
 
         var pager = new DoubleBufferedPanel { Dock = DockStyle.Bottom, Height = 44, BackColor = AppTheme.CardSurface };
@@ -184,7 +169,6 @@ public class formQuanLyVe : Form
 
     private async Task ShowDetailAsync() => await Task.CompletedTask;
 
-    private async Task ConfirmSelectedAsync() => await Task.CompletedTask;
 
     private sealed record TripFilterItem(int TripId, string Label);
 }

@@ -95,6 +95,13 @@ public class frmSearchTrips : Form
             Size = new Size(160, 44)
         };
 
+         _btnSearch.Click += async (_, _) => await SearchAsync(); 
+
+
+
+
+
+        
         searchBar.Controls.AddRange(new Control[] { _cbFrom, btnSwap, _cbTo, _dtpDate, _btnSearch });
 
         // Results Toolbar
@@ -205,7 +212,66 @@ public class frmSearchTrips : Form
         Controls.Add(searchBar);
     }
 
-    public async Task SearchAsync() => await Task.CompletedTask;
+
+        public async Task SearchAsync()
+    {
+        // ===== Bước 1: Lấy dữ liệu người dùng nhập =====
+        string from = _cbFrom.Text.Trim();
+        string to = _cbTo.Text.Trim();
+
+        if (from.Length == 0 || to.Length == 0)
+        {
+            MessageBox.Show("Vui lòng nhập điểm đi và điểm đến.", "Thiếu thông tin",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show("Điểm đi và điểm đến không được trùng nhau.", "Sai thông tin",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        // ===== Bước 2: Đổi ngày sang dạng yyyy-MM-dd =====
+        string date = _dtpDate.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+        // ===== Bước 3: Ghép đường dẫn API =====
+        string url = $"api/trips?from={Uri.EscapeDataString(from)}" +
+                     $"&to={Uri.EscapeDataString(to)}" +
+                     $"&date={date}";
+
+        // ===== Bước 4: Khoá nút trong lúc chờ =====
+        _btnSearch.Enabled = false;
+        _lblResultCount.Text = "Đang tìm chuyến xe...";
+
+        try
+        {
+            // ===== Bước 5: Gọi server =====
+            var res = await ApiClient.GetAsync<List<TripSearchItemDto>>(url);
+
+            // ===== Bước 6: Xử lý khi lỗi =====
+            if (!res.Success)
+            {
+                _currentTrips = new List<TripSearchItemDto>();
+                RenderTripCards();
+                _lblResultCount.Text = "Không tải được danh sách chuyến";
+                MessageBox.Show(res.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            // ===== Bước 7: Thành công thì hiện kết quả =====
+            _currentTrips = res.Data ?? new List<TripSearchItemDto>();
+            RenderTripCards();
+        }
+        finally
+        {
+            // ===== Bước 8: Luôn mở lại nút =====
+            _btnSearch.Enabled = true;
+        }
+    }
+
+   
 
     private void RenderTripCards()
     {
