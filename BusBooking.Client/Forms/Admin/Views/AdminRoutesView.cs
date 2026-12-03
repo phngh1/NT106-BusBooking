@@ -21,12 +21,6 @@ public class formQuanLyTuyenXe : Form
     private readonly ModernButton _btnAdd;
     private readonly ModernButton _btnEdit;
     private readonly DataGridView _dgv;
-    private readonly ModernButton _btnPrev;
-    private readonly ModernButton _btnNext;
-    private readonly Label _lblPage;
-
-    private int _page = 1;
-    private int _totalPages = 1;
 
     public formQuanLyTuyenXe()
     {
@@ -76,6 +70,7 @@ public class formQuanLyTuyenXe : Form
             Location = new Point(390, 9),
             Size = new Size(100, 38)
         };
+        _btnSearch.Click += async (_, _) => await LoadAsync();
 
         _btnAdd = new ModernButton
         {
@@ -87,6 +82,12 @@ public class formQuanLyTuyenXe : Form
             Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(toolbar.Width - 180, 9)
+        };
+        _btnAdd.Click += async (_, _) =>
+        {
+            using (var dlg = new formThemTuyen())
+                if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+                    await LoadAsync();
         };
 
         _btnEdit = new ModernButton
@@ -100,50 +101,64 @@ public class formQuanLyTuyenXe : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(toolbar.Width - 370, 9)
         };
+        _btnEdit.Click += async (_, _) => await EditSelectedAsync();
 
         toolbar.Controls.AddRange(new Control[] { _txtCode, _cbStatus, _btnSearch, _btnEdit, _btnAdd });
 
-        var pager = new DoubleBufferedPanel { Dock = DockStyle.Bottom, Height = 44, BackColor = AppTheme.CardSurface };
-        _btnPrev = new ModernButton
-        {
-            Text = "Trước",
-            Icon = IconChar.ChevronLeft,
-            IconSize = 12,
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(88, 32),
-            Location = new Point(0, 8)
-        };
-        _btnNext = new ModernButton
-        {
-            Text = "Sau",
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(76, 32),
-            Location = new Point(96, 8)
-        };
-        _lblPage = new Label
-        {
-            Text = "Trang 1/1",
-            Font = AppTheme.CaptionBoldFont,
-            ForeColor = AppTheme.TextMuted,
-            BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(186, 15)
-        };
-
         _dgv = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgv, "Status");
+        _dgv.DoubleClick += async (_, _) => await EditSelectedAsync();
 
         card.Controls.Add(_dgv);
-        card.Controls.Add(pager);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+
+        Load += async (_, _) => await LoadAsync();
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        string code = _txtCode.Text?.Trim();
+        string status;
+        if (_cbStatus.SelectedIndex > 0)
+        {
+            status = _cbStatus.SelectedItem.ToString();
+        }
+        else
+        {
+            status = "";
+        }
 
-    private async Task EditSelectedAsync() => await Task.CompletedTask;
+        var url = $"api/admin/routes?code={code}&status={status}";
+
+        var res = await ApiClient.GetAsync<PagedResult<AdminRouteDto>>(url);
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        _dgv.DataSource = res.Data.Items;
+        if (_dgv.Columns["RouteId"] != null) _dgv.Columns["RouteId"].Visible = false;
+        if (_dgv.Columns["RouteCode"] != null) _dgv.Columns["RouteCode"].HeaderText = "Mã tuyến";
+        if (_dgv.Columns["Origin"] != null) _dgv.Columns["Origin"].HeaderText = "Điểm đi";
+        if (_dgv.Columns["Destination"] != null) _dgv.Columns["Destination"].HeaderText = "Điểm đến";
+        if (_dgv.Columns["Status"] != null) _dgv.Columns["Status"].HeaderText = "Trạng thái";
+        if (_dgv.Columns["UpcomingTrips"] != null) _dgv.Columns["UpcomingTrips"].HeaderText = "Chuyến sắp chạy";
+    }
+
+    private async Task EditSelectedAsync()
+    {
+        if (_dgv.CurrentRow?.DataBoundItem is not AdminRouteDto routes)
+        {
+            UiHelper.ShowError("Chọn tuyến để sửa.", FindForm());
+            return;
+        }
+
+        using (var dlg = new formSuaTuyen(routes.RouteId))
+        {
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+                await LoadAsync();
+        }
+    }
 }
