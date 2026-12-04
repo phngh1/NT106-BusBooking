@@ -135,7 +135,8 @@ public class frmMainCustomer : Form
             Size = new Size(200, 34)
         };
         bottomUserPanel.Controls.Add(btnLogout);
-
+        btnLogout.Click += async (_, _) =>
+        await LogoutAsync(btnLogout);
         _menuFlow = new DoubleBufferedFlowLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -246,9 +247,13 @@ public class frmMainCustomer : Form
             _lblSidebarUser.Text = SessionManager.CurrentUser?.FullName ?? "Khách hàng";
         };
 
-
+        // Go dang ky event dong ket noi
         FormClosed += (_, _) =>
         {
+            SignalRService.Instance.ConnectionStateChanged -= OnSignalRConnectionChanged;
+            SignalRService.Instance.MessageReceived -= OnSupportMessageReceived;
+            SignalRService.Instance.NotificationReceived -= OnNotificationReceived;
+            _ = SignalRService.Instance.StopAsync();
         };
 
         SetActiveMenu(navSearch);
@@ -258,6 +263,18 @@ public class frmMainCustomer : Form
         {
             await _searchForm.SearchAsync();
             await _notificationsForm.LoadAsync();
+            //Dang ky mo ket noi SignalR 
+            SignalRService.Instance.ConnectionStateChanged += OnSignalRConnectionChanged;
+            SignalRService.Instance.MessageReceived += OnSupportMessageReceived;
+            SignalRService.Instance.NotificationReceived += OnNotificationReceived;
+            OnSignalRConnectionChanged(SignalRService.Instance.IsConnected);
+
+            Load += async (_, _) =>
+            {
+                await _searchForm.SearchAsync();
+                await _notificationsForm.LoadAsync();
+                await SignalRService.Instance.StartAsync();
+            };
         };
     }
 
@@ -316,4 +333,59 @@ public class frmMainCustomer : Form
         target.Show();
         target.BringToFront();
     }
+    private async Task LogoutAsync(ModernButton btnLogout)
+    {
+        var confirm = MessageBox.Show(
+            "Bạn có chắc muốn đăng xuất",
+            "Xác nhận đăng xuất",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+
+        if (confirm != DialogResult.Yes) return;
+
+        btnLogout.SetLoading(true, "Đang thoát");
+        try
+        {
+            //Thu hoi doi tuong
+            await ApiClient.PostAsync<object>("/api/auth/logout");
+        }
+        catch
+        {
+            // Cho dang xuat o client neu mat ket noi
+        }
+        finally
+        {
+            // Ngat ket noi signal va xóa session o Client
+            await SignalRService.Instance.StopAsync();
+            SessionManager.Logout();
+            btnLogout.SetLoading(false);
+        }
+        // Dong frmMainCustomer de vong lap tu chay lai frmLogin
+        Close();
+    }
+    // Bat signalR
+    private void OnSignalRConnectionChanged(bool connected)
+    {
+        SignalRService.SafeInvoke(this, () =>
+        {
+            if (connected)
+                _wsBadge.SetColors("Realtime: ON", AppTheme.SuccessBg, AppTheme.SuccessFg);
+            else
+                _wsBadge.SetColors("Realtime: OFF", AppTheme.WarningBg, AppTheme.WarningFg);
+
+            if (_wsBadge.Parent != null)
+                _wsBadge.Location = new Point(_wsBadge.Parent.Width - _wsBadge.Width - 24, 19);
+        });
+    }
+    // Nhan tin nhan tu nhan vien xuong
+    private void OnSupportMessageReceived(SupportMessageDto msg)
+    {
+        _supportForm.AppendIncomingMessage(msg);
+    }
+    // Tu dong lam moi danh sach thong bao
+    private void OnNotificationReceived(NotificationDto dto)
+    {
+        SignalRService.SafeInvoke(this, () => _ = _notificationsForm.LoadAsync());
+    }
+
 }

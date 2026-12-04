@@ -86,7 +86,7 @@ public class frmRegister : Form
             Location = new Point(26, 308),
             Size = new Size(400, 40)
         };
-
+        
         var lblOtp = UiHelper.CreateFieldLabel("MÃ XÁC THỰC 6 SỐ (OTP)", 26, 362);
         _txtOtp = new ModernTextBox
         {

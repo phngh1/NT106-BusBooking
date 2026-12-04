@@ -95,13 +95,13 @@ public class frmSearchTrips : Form
             Size = new Size(160, 44)
         };
 
-         _btnSearch.Click += async (_, _) => await SearchAsync(); 
+        _btnSearch.Click += async (_, _) => await SearchAsync();
 
 
 
 
 
-        
+
         searchBar.Controls.AddRange(new Control[] { _cbFrom, btnSwap, _cbTo, _dtpDate, _btnSearch });
 
         // Results Toolbar
@@ -213,7 +213,7 @@ public class frmSearchTrips : Form
     }
 
 
-        public async Task SearchAsync()
+    public async Task SearchAsync()
     {
         // ===== Bước 1: Lấy dữ liệu người dùng nhập =====
         string from = _cbFrom.Text.Trim();
@@ -271,7 +271,7 @@ public class frmSearchTrips : Form
         }
     }
 
-   
+
 
     private void RenderTripCards()
     {
@@ -304,8 +304,16 @@ public class frmSearchTrips : Form
         _flowTrips.ResumeLayout();
     }
 
-    private async Task OpenSeatSelectionAsync(TripSearchItemDto trip) => await Task.CompletedTask;
-
+    private async Task OpenSeatSelectionAsync(TripSearchItemDto trip)
+    {
+        using var seatForm = new frmSeatSelection(trip);
+        seatForm.ShowDialog(this);
+        if (seatForm.BookingSucceeded)
+        {
+            BookingCompleted?.Invoke();
+            await SearchAsync();
+        }
+    }
     private void ResizeCards()
     {
         int cardW = Math.Max(620, _flowTrips.ClientSize.Width - 28);

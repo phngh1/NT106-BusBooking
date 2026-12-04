@@ -20,7 +20,7 @@ public class frmSeatSelection : Form
     private readonly Label _lblTotalFare;
     private readonly ModernButton _btnBook;
 
-    private TripSeatDto? _selectedSeat;
+    private List<TripSeatDto> _selectedSeats = new(); // Cap nhat danh sach dong
 
     public bool BookingSucceeded { get; private set; }
 
@@ -88,7 +88,8 @@ public class frmSeatSelection : Form
             btnReload.Location = new Point(Math.Max(300, pnlTop.ClientSize.Width - btnReload.Width - 24), 18);
         };
         pnlTop.Controls.AddRange(new Control[] { lblRoute, lblMeta, btnReload });
-
+        btnReload.Click += async (_, _) => await LoadSeatsAsync();
+        Load += async (_, _) => await LoadSeatsAsync();
         // Bottom fixed checkout bar
         var pnlBottom = new DoubleBufferedPanel
         {
@@ -153,7 +154,7 @@ public class frmSeatSelection : Form
             Location = new Point(214, 15),
             Enabled = false
         };
-
+        _btnBook.Click += async (_, _) => await BookAsync();
         pnlBottomRight.Controls.AddRange(new Control[]
         {
             lblTotalCaption, _lblTotalFare, _btnBook
@@ -249,14 +250,15 @@ public class frmSeatSelection : Form
 
         var spacer = new Panel { Dock = DockStyle.Right, Width = 16, BackColor = AppTheme.CanvasBg };
 
-        _chassis = new BusChassisControl { Dock = DockStyle.Fill };
-        _chassis.SeatSelected += (_, seat) =>
+        _chassis = new BusChassisControl
         {
-            _selectedSeat = seat;
-            _lblSelectedSeatSummary.Text = $"Ghế đang chọn: {seat.SeatCode}";
-            _lblSelectedSeatSummary.ForeColor = AppTheme.PrimaryDark;
-            _lblTotalFare.Text = AppTheme.FormatVnd(seat.Price > 0 ? seat.Price : _trip.Price);
-            _btnBook.Enabled = true;
+            Dock = DockStyle.Fill,
+            MaxSelection = BusBooking.Shared.Enums.BookingLimits.MaxSeatsPerOrder // Cap nhat MaxSelection len 5
+        };
+        _chassis.SeatsSelectionChanged += (_, seats) =>
+        {
+            _selectedSeats = seats.ToList();
+            UpdateSelectionSummary();
         };
 
         leftSeatCard.Controls.Add(_chassis);
@@ -270,6 +272,118 @@ public class frmSeatSelection : Form
         Controls.Add(pnlTop);
     }
 
-    private async Task LoadSeatsAsync() => await Task.CompletedTask;
+    private async Task LoadSeatsAsync()
+    {
+        var res = await ApiClient.GetAsync<TripSeatsResponseData>($"api/trips/{_trip.TripId}/seats");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
+        // Loc danh sach cac ghe con trong
+        var availableIds = res.Data.Seats
+        .Where(s => s.Status == BusBooking.Shared.Enums.SeatStatuses.Available)
+        .Select(s => s.SeatId)
+        .ToHashSet();
+        // loai bo ghe da bi nguoi khac mua mat
+        _selectedSeats = _selectedSeats.Where(s => availableIds.Contains(s.SeatId)).ToList();
+        _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
+        _chassis.BindSeats(res.Data.Seats, res.Data.VehicleType);
+        UpdateSelectionSummary();
+        // Ve lai so do xe
+        _cbPickup.DataSource = res.Data.PickupPoints;
+        _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
+        _cbPickup.ValueMember = nameof(RoutePointDto.Id);
+        // Tong tien
+        _cbDropoff.DataSource = res.Data.DropoffPoints;
+        _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
+        _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+    }
+    private void UpdateSelectionSummary()
+    {
+        if (_selectedSeats.Count == 0)
+        {
+            _lblSelectedSeatSummary.Text = "Vui lòng chọn tối đa 5 ghế trống trên sơ đồ bên trái";
+            _lblSelectedSeatSummary.ForeColor = AppTheme.TextSecondary;
+            _lblTotalFare.Text = "0 đ";
+            _btnBook.Enabled = false;
+            return;
+        }
 
+        string codes = string.Join(", ", _selectedSeats.Select(s => s.SeatCode));
+        decimal total = _selectedSeats.Sum(s => s.Price > 0 ? s.Price : _trip.Price);
+
+        _lblSelectedSeatSummary.Text = $"Đã chọn {_selectedSeats.Count} ghế: {codes}";
+        _lblSelectedSeatSummary.ForeColor = AppTheme.PrimaryDark;
+        _lblTotalFare.Text = AppTheme.FormatVnd(total);
+        _btnBook.Enabled = true;
+    }
+    // Xu ly quy trinh dat ve va thanh tona
+    private async Task BookAsync()
+    {
+        if (_selectedSeats.Count == 0)
+        {
+            UiHelper.ShowError("Vui lòng chọn ít nhất 1 ghế trống.", this);
+            return;
+        }
+
+        if (_cbPickup.SelectedItem is not RoutePointDto pickup ||
+            _cbDropoff.SelectedItem is not RoutePointDto dropoff)
+        {
+            UiHelper.ShowError("Vui lòng chọn đầy đủ điểm đón và điểm trả.", this);
+            return;
+        }
+
+        string name = _txtName.Text.Trim();
+        string phone = _txtPhone.Text.Trim();
+        string email = _txtEmail.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(phone))
+        {
+            UiHelper.ShowError("Vui lòng nhập họ tên và số điện thoại hành khách.", this);
+            return;
+        }
+
+        await UiHelper.RunButtonActionAsync(_btnBook, "Đang tạo đơn...", async () =>
+        {
+            var req = new CreateBookingRequest
+            {
+                TripId = _trip.TripId,
+                SeatIds = _selectedSeats.Select(s => s.SeatId).ToList(),
+                PassengerName = name,
+                PassengerPhone = phone,
+                PassengerEmail = string.IsNullOrWhiteSpace(email) ? null : email,
+                PickupPointId = pickup.Id,
+                DropoffPointId = dropoff.Id
+            };
+
+            var res = await ApiClient.PostAsync<BookingResponseData>("api/bookings", req);
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                await LoadSeatsAsync();
+                return;
+            }
+
+            string seatCodes = string.Join(", ", _selectedSeats.Select(s => s.SeatCode));
+            using var qr = new frmPaymentQR(res.Data, _trip, seatCodes, name);
+            qr.ShowDialog(this);
+
+            if (qr.PaymentCompleted)
+            {
+                BookingSucceeded = true;
+                Close();
+            }
+            else
+            {
+                // Khong huy cho giu lai 10p 
+                UiHelper.ShowInfo(
+                    $"Đơn {res.Data.OrderCode} đang chờ thanh toán. Ghế {seatCodes} được giữ cho bạn trong 10 phút.",
+                    this);
+
+                BookingSucceeded = true;
+                Close();
+            }
+        }, this);
+    }
 }

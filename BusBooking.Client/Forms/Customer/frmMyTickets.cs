@@ -6,6 +6,7 @@ using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Enums;
 using BusBooking.Shared.Models;
 using FontAwesome.Sharp;
+using System.Linq.Expressions;
 
 namespace BusBooking.Client.Forms.Customer;
 
@@ -18,6 +19,7 @@ public class frmMyTickets : Form
     private readonly ModernButton _btnRefresh;
     private readonly ModernButton _btnDetail;
     private readonly DataGridView _dgvTickets;
+    private bool _isLoading; // giup ko cho phep goi du lieu nhieu lan khi chua tai xong tranh xung dot
 
     public frmMyTickets()
     {
@@ -62,7 +64,8 @@ public class frmMyTickets : Form
             TicketStatuses.Paid,
             TicketStatuses.Cancelled
         });
-
+        _cbStatus.SelectedIndex = 0;
+        _cbStatus.SelectedIndexChanged += async (_, _) => await LoadAsync();
         _btnRefresh = new ModernButton
         {
             Text = "Làm mới",
@@ -75,7 +78,7 @@ public class frmMyTickets : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(header.Width - 284, 8)
         };
-
+        _btnRefresh.Click += async (_, _) => await LoadAsync();
         _btnDetail = new ModernButton
         {
             Text = "Xem chi tiết vé",
@@ -87,10 +90,15 @@ public class frmMyTickets : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(header.Width - 156, 8)
         };
-
+        _btnDetail.Click += async (_, _) => await OpenSelectedDetailAsync();
         header.Controls.AddRange(new Control[] { lblTitle, _cbStatus, _btnRefresh, _btnDetail });
 
-        _dgvTickets = new DataGridView { Dock = DockStyle.Fill };
+        _dgvTickets = new DataGridView
+        {
+            Dock = DockStyle.Fill,
+            AutoGenerateColumns = false
+        };
+        ConfigureGridColumns();
         ModernGridHelper.ApplyModernStyle(_dgvTickets, "Status");
         _dgvTickets.DoubleClick += async (_, _) => await OpenSelectedDetailAsync();
 
@@ -99,7 +107,114 @@ public class frmMyTickets : Form
         Controls.Add(card);
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        if (_isLoading) return;
+        _isLoading = true;
+        _btnRefresh.SetLoading(true, "Đang tải...");
 
-    private async Task OpenSelectedDetailAsync() => await Task.CompletedTask;
+        try
+        {
+            string url = "api/tickets/my?page=1&pageSize=100";
+            if (_cbStatus.SelectedIndex > 0 && _cbStatus.SelectedItem != null)
+            {
+                string status = _cbStatus.SelectedItem.ToString()!;
+                url = $"api/tickets/my?status={Uri.EscapeDataString(status)}&page=1&pageSize=100";
+            }
+            var res = await ApiClient.GetAsync<PagedResult<MyTicketDto>>(url);
+            if (res.Success)
+            {
+                _dgvTickets.DataSource = res.Data?.Items ?? new List<MyTicketDto>();
+            }
+            else
+            {
+                UiHelper.ShowError(res.Message, this);
+            }
+        }
+        finally
+        {
+            // Ha bien bao dang ban, tat chu Dang tai...
+            _isLoading = false;
+            _btnRefresh?.SetLoading(false);
+        }
+    }
+
+    private async Task OpenSelectedDetailAsync()
+    {
+        if (_dgvTickets.CurrentRow?.DataBoundItem is not MyTicketDto selected)
+        {
+            UiHelper.ShowInfo("Vui lòng chọn một vé để xem chi tiết", this);
+            return;
+        }
+        // Khoa nut chi tiet khi dang load mo frm
+        await UiHelper.RunButtonActionAsync(_btnDetail, "Đang mở...", async () =>
+        {
+            var res = await ApiClient.GetAsync<TicketDetailDto>($"api/tickets/{selected.TicketId}");
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                return;
+            }
+            using var detailFrom = new frmTicketDetail(res.Data);
+            detailFrom.ShowDialog(this);
+        }, this);
+    }
+    // Ham nay thiet ke cau truc 6 cot cho bang danh sach ve
+    private void ConfigureGridColumns()
+    {
+        _dgvTickets.Columns.AddRange(
+            new DataGridViewTextBoxColumn
+            {
+                Name = "TicketCode",
+                DataPropertyName = nameof(MyTicketDto.TicketCode),
+                HeaderText = "Mã vé",
+                FillWeight = 16
+            },
+            new DataGridViewTextBoxColumn
+            {
+                Name = "RouteName",
+                DataPropertyName = nameof(MyTicketDto.RouteName),
+                HeaderText = "Tuyến xe",
+                FillWeight = 28
+            },
+            new DataGridViewTextBoxColumn
+            {
+                Name = "DepartureTime",
+                DataPropertyName = nameof(MyTicketDto.DepartureTime),
+                HeaderText = "Giờ khởi hành",
+                FillWeight = 18,
+                DefaultCellStyle = new DataGridViewCellStyle { Format = "HH:mm dd/MM/yyyy" }
+            },
+            new DataGridViewTextBoxColumn
+            {
+                Name = "SeatCode",
+                DataPropertyName = nameof(MyTicketDto.SeatCode),
+                HeaderText = "Ghế",
+                FillWeight = 10
+            },
+            new DataGridViewTextBoxColumn
+            {
+                Name = "TotalAmount",
+                DataPropertyName = nameof(MyTicketDto.TotalAmount),
+                HeaderText = "Tổng tiền",
+                FillWeight = 14
+            },
+            new DataGridViewTextBoxColumn
+            {
+                Name = "Status",
+                DataPropertyName = nameof(MyTicketDto.Status),
+                HeaderText = "Trạng thái",
+                FillWeight = 16
+            });
+
+        _dgvTickets.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (_dgvTickets.Columns[e.ColumnIndex].Name == "TotalAmount" && e.Value is decimal amount)
+            {
+                e.Value = AppTheme.FormatVnd(amount);
+                e.FormattingApplied = true;
+            }
+        };
+    }
 }
