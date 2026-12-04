@@ -4,6 +4,7 @@ using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using FontAwesome.Sharp;
+using System.Security;
 
 namespace BusBooking.Client.Forms.Customer;
 
@@ -99,6 +100,7 @@ public class frmCustomerProfile : Form
             Location = new Point(24, 300),
             Size = new Size(176, 42)
         };
+        _btnSaveProfile.Click += async (_, _) => await SaveProfileAsync();
 
         cardProfile.Controls.AddRange(new Control[] { _txtEmail, _txtFullName, _txtPhone, _btnSaveProfile });
 
@@ -151,7 +153,7 @@ public class frmCustomerProfile : Form
             Location = new Point(24, 232),
             Size = new Size(200, 42)
         };
-
+        _btnChangePass.Click += async (_, _) => await ChangePasswordAsync();
 
         cardPass.Controls.AddRange(new Control[] { _txtOldPass, _txtNewPass, _btnChangePass });
 
@@ -160,9 +162,81 @@ public class frmCustomerProfile : Form
         Controls.Add(grid);
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        var res = await ApiClient.GetAsync<ProfileDto>("api/account/profile");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
+        _txtEmail.Text = res.Data.Email;
+        _txtFullName.Text = res.Data.FullName;
+        _txtPhone.Text = res.Data.Phone ?? string.Empty;
+    }
 
-    private async Task SaveProfileAsync() => await Task.CompletedTask;
+    private async Task SaveProfileAsync()
+    {
+        string FullName = _txtFullName.Text.Trim();
+        string phone = _txtPhone.Text.Trim();
+        if (string.IsNullOrWhiteSpace(FullName))
+        {
+            UiHelper.ShowError("Họ tên không được để trống", this);
+            return;
+        }
+        await UiHelper.RunButtonActionAsync(_btnSaveProfile, "Đang lưu...", async () =>
+            {
+                // Gom thanh mot cuc va de cuc do vao ham truyen API
+                var req = new UpdateProfileRequest
+                {
+                    FullName = FullName, Phone = string.IsNullOrWhiteSpace(phone) ? null : phone
+                };
+                var res = await ApiClient.PutAsync<UpdateProfileResponseData>("api/account/profile", req);
+                if (!res.Success || res.Data == null)
+                {
+                    UiHelper.ShowError(res.Message, this);
+                    return;
+                }
+                if (SessionManager.CurrentUser != null)
+                {
+                    SessionManager.CurrentUser.FullName = res.Data.FullName;
+                    SessionManager.CurrentUser.Phone = res.Data.Phone;
 
-    private async Task ChangePasswordAsync() => await Task.CompletedTask;
+                }
+                ProfileUpdated?.Invoke();
+                UiHelper.ShowInfo(res.Message, this);
+
+            }, this);
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        string oldPass = _txtOldPass.Text;
+        string newPass = _txtNewPass.Text;
+
+        if (string.IsNullOrWhiteSpace(oldPass) || string.IsNullOrWhiteSpace(newPass))
+        {
+            UiHelper.ShowError(" Không được để trống mật khẩu mới và mật khẩu cũ", this);
+            return;
+        }
+        if (newPass.Length < 6)
+        {
+            UiHelper.ShowError(" Mật khẩu mới phải có ít nhất 6 ký tự", this);
+            return;
+        }
+        await UiHelper.RunButtonActionAsync(_btnChangePass, " Đang cập nhất", async () =>
+            {
+                var req = new ChangePasswordRequest { OldPassword = oldPass, NewPassword = newPass };
+                var res = await ApiClient.PostAsync<object>("api/account/change-password", req);
+                if (!res.Success)
+                {
+                    UiHelper.ShowError(res.Message, this);
+                    return;
+                }
+                _txtOldPass.Text = string.Empty;
+                _txtNewPass.Text = string.Empty;
+                UiHelper.ShowInfo(res.Message, this);
+            },
+            this );
+    }
 }
