@@ -21,7 +21,6 @@ public class frmPaymentQR : Form
     private readonly Label _lblHint;
     private readonly ModernButton _btnSimulatePaid;
     private readonly ModernButton _btnCheckStatus;
-    private readonly System.Windows.Forms.Timer _pollTimer;
     private bool _isPaid;
 
     public bool PaymentCompleted => _isPaid;
@@ -194,9 +193,22 @@ public class frmPaymentQR : Form
         };
         btnOpenBrowser.Click += (_, _) => OpenPayUrl();
 
+   
+        _btnSimulatePaid = new ModernButton
+        {
+            Text = "Xác nhận thanh toán",
+            Icon = IconChar.CheckCircle,
+            FillColor = AppTheme.MomoBrand,
+            HoverColor = Color.FromArgb(131, 24, 67),
+            ForeColor = Color.White,
+            Location = new Point(24, 502),
+            Size = new Size(432, 40)
+        };
+        _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(); // goi ham gia de mo phong thanh toan
+        // Check trang thai thanh toan
         _btnCheckStatus = new ModernButton
         {
-            Text = "Kiểm tra thanh toán",
+            Text = "Kiểm tra trạng thái",
             Icon = IconChar.SyncAlt,
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
@@ -206,49 +218,101 @@ public class frmPaymentQR : Form
             Location = new Point(242, 502),
             Size = new Size(214, 40)
         };
+        _btnCheckStatus.Click += async (_, _) => await CheckPaymentStatusAsync();
 
-        _btnSimulatePaid = new ModernButton { Visible = false };
-
+        // Hien bang
         card.Controls.AddRange(new Control[]
         {
             momoHeader, ticketSummary, lblAmount, _statusBadge,
             qrFrame, _lblHint,
-            btnOpenBrowser, _btnCheckStatus
+            btnOpenBrowser, _btnCheckStatus, _btnSimulatePaid // Them vao nut gia lap
         });
 
         Controls.Add(card);
-
-        _pollTimer = new System.Windows.Forms.Timer { Interval = 3500 };
-        _pollTimer.Tick += async (_, _) =>
-        {
-            if (!_isPaid)
-                await CheckPaymentStatusAsync(silent: true);
-        };
-        _pollTimer.Start();
-
-        //SignalRService.Instance.PaymentConfirmed += OnRealtimePaymentConfirmed;
-        Load += async (_, _) => await TryLoadRemoteQrImageAsync();
+        SignalRService.Instance.PaymentConfirmed += OnRealtimePaymentConfirmed;
         FormClosed += (_, _) =>
         {
-            _pollTimer.Stop();
-            _pollTimer.Dispose();
-            //SignalRService.Instance.PaymentConfirmed -= OnRealtimePaymentConfirmed;
+            SignalRService.Instance.PaymentConfirmed -= OnRealtimePaymentConfirmed;
         };
     }
 
-    private string GetQrPayload()
-        => string.IsNullOrWhiteSpace(_booking.Payment.QrCodeUrl) ? _booking.Payment.PayUrl : _booking.Payment.QrCodeUrl;
+    private string GetQrPayload()=> $"BUSBOOKING|MOMO|{_booking.OrderCode}|{(long)_booking.TotalAmount}"; // Ghep chuoi thong tin de tao Ma QR
 
-    private async Task TryLoadRemoteQrImageAsync() => await Task.CompletedTask;
+    private async Task TryLoadRemoteQrImageAsync()
+    {
+        
+    }
 
-    private void OnRealtimePaymentConfirmed(PaymentConfirmedEventDto evt) { }
+    private void OnRealtimePaymentConfirmed(PaymentConfirmedEventDto evt)
+    {
+        // Kiem tra thong bao vua bay toi co dung voi ID order ko
+        if (evt.OrderId != _booking.OrderId &&
+            !string.Equals(evt.OrderCode, _booking.OrderCode, StringComparison.OrdinalIgnoreCase))
+            return;
+        // Check dung don hang da paid chuyen luong du lieu len giao dien UI
+        if (evt.Status == TicketStatuses.Paid)
+            SignalRService.SafeInvoke(this, () => MarkPaymentCompleted(evt.Status)); // Dung safeinvoke
+    }
+    // Ham xu ly thong bao xac nhan hay dang cho thanh toan
+    private async Task CheckPaymentStatusAsync()
+    {
+        if (_isPaid) return;
 
-    private async Task CheckPaymentStatusAsync(bool silent) => await Task.CompletedTask;
+        await UiHelper.RunButtonActionAsync(_btnCheckStatus, "Đang kiểm tra...", async () =>
+        {
+            var res = await ApiClient.GetAsync<PaymentStatusResponseData>(
+                $"api/bookings/orders/{_booking.OrderId}/payment-status");
 
-    private async Task SimulatePaymentAsync() => await Task.CompletedTask;
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                return;
+            }
 
-    private void MarkPaymentCompleted(string status) { }
+            if (res.Data.Status == TicketStatuses.Paid)
+                MarkPaymentCompleted(res.Data.Status);
+            else
+                UiHelper.ShowInfo($"Đơn {_booking.OrderCode} hiện đang ở trạng thái: {res.Data.Status}", this);
+        }, this);
+    }
+    // Ham xu ly khi thanh toan
+    private async Task SimulatePaymentAsync()
+    {
+        if (_isPaid) return;
 
+        await UiHelper.RunButtonActionAsync(_btnSimulatePaid, "Đang xử lý...", async () =>
+        {
+            var res = await ApiClient.PostAsync<PaymentStatusResponseData>(
+                $"api/payments/momo/simulate/{_booking.OrderId}");
+
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                return;
+            }
+
+            if (res.Data.Status == TicketStatuses.Paid)
+                MarkPaymentCompleted(res.Data.Status);
+        }, this);
+    }
+    // Ham nay dung de cap nhat giao dien sang trang thai thanh cong, thong bao cho nguoi dung va dong cua so thanh toan
+    private void MarkPaymentCompleted(string status)
+    {
+        if (_isPaid || IsDisposed) return;
+
+        _isPaid = true;
+        _statusBadge.SetSemanticStatus(status);
+        CenterBadge();
+        _btnSimulatePaid.Enabled = false;
+        _btnCheckStatus.Enabled = false;
+        _lblHint.Text = "Thanh toán thành công! Vé của bạn đã được xác nhận.";
+        _lblHint.ForeColor = AppTheme.SuccessFg;
+
+        UiHelper.ShowInfo($"Thanh toán thành công cho đơn {_booking.OrderCode}!", this);
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+    // Ham can chinh chu 
     private void CenterBadge()
     {
         if (_statusBadge.Parent != null)
