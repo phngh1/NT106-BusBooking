@@ -23,33 +23,18 @@ public class DoubleBufferedFlowLayoutPanel : FlowLayoutPanel
     }
 }
 
-/// <summary>
-/// Thẻ trắng bo góc 12px chuẩn SaaS kèm viền mảnh #E2E8F0 và tùy chọn dải màu nhấn bên trái.
-/// Kế thừa RoundedPanel chuẩn GDI+ với hỗ trợ cắt Region và chống lộ 4 góc vuông nền.
-/// </summary>
 public class RoundedCardPanel : RoundedPanel
 {
 }
 
-/// <summary>
-/// Nút bấm bo góc hiện đại có hover mượt, hỗ trợ icon FontAwesome.Sharp và trạng thái Loading.
-/// Kế thừa RoundedButton chuẩn GDI+ với hỗ trợ cắt Region và chống lộ 4 góc vuông nền.
-/// </summary>
 public class ModernButton : RoundedButton
 {
 }
 
-/// <summary>
-/// Ô nhập liệu bo góc hiện đại kèm icon bên trái và hiệu ứng viền xanh khi focus.
-/// Kế thừa RoundedTextBox chuẩn GDI+.
-/// </summary>
 public class ModernTextBox : RoundedTextBox
 {
 }
 
-/// <summary>
-/// Nhãn badge bo tròn theo màu ngữ nghĩa (trạng thái vé, ghế trống, kênh bán).
-/// </summary>
 public class BadgeLabel : Control
 {
     private Color _badgeBackColor = AppTheme.InfoBg;
@@ -162,9 +147,6 @@ public class BadgeLabel : Control
     }
 }
 
-/// <summary>
-/// Thẻ KPI bo góc kèm dải màu nhấn bên trái và icon FontAwesome.Sharp.
-/// </summary>
 public class KpiCard : RoundedCardPanel
 {
     private readonly Label _lblTitle;
