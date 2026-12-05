@@ -9,9 +9,9 @@ using FontAwesome.Sharp;
 namespace BusBooking.Client.Forms.Admin.Views;
 
 /// <summary>
-/// Form Nội dung hỗ trợ (formNoiDungHoTro) - Khung chat Bubble realtime qua SignalRService, có thể nhúng hoặc mở riêng.
+/// Khung nội dung hỗ trợ (UserControl)
 /// </summary>
-public class formNoiDungHoTro : Form
+public class formNoiDungHoTro : UserControl
 {
     private readonly Label _lblChatHeader;
     private readonly ModernButton _btnClaim;
@@ -25,18 +25,11 @@ public class formNoiDungHoTro : Form
 
     public event Action? TicketStatusUpdated;
 
-    public formNoiDungHoTro(SupportTicketSummaryDto? initialTicket = null, bool standaloneDialog = false)
+    public formNoiDungHoTro()
     {
-        Text = initialTicket != null ? $"Hỗ trợ #{initialTicket.TicketId} - {initialTicket.CustomerName}" : "Nội dung hỗ trợ";
         BackColor = AppTheme.CardSurface;
         Font = AppTheme.BodyFont;
         DoubleBuffered = true;
-
-        if (standaloneDialog)
-        {
-            Size = new Size(660, 620);
-            StartPosition = FormStartPosition.CenterParent;
-        }
 
         var chatCard = new RoundedCardPanel
         {
@@ -63,14 +56,11 @@ public class formNoiDungHoTro : Form
 
         _lblChatHeader = new Label
         {
-            Text = "Chọn yêu cầu bên trái để trò chuyện",
-            Font = AppTheme.CardTitleFont,
+            Text = "Chọn ticket để xem hội thoại",
+            Font = AppTheme.TitleFont, // Hoặc AppTheme.BodyFont nếu chưa có TitleFont
             ForeColor = AppTheme.TextPrimary,
-            BackColor = AppTheme.CardSurface,
-            AutoSize = false,
-            AutoEllipsis = false,
-            Location = new Point(10, 10),
-            Size = new Size(100, 70)
+            AutoSize = true,
+            Location = new Point(16, 16)
         };
 
         _btnResolve = new ModernButton
@@ -85,6 +75,7 @@ public class formNoiDungHoTro : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(chatHeader.Width - 160, 54)
         };
+        _btnResolve.Click += async (_, _) => await UpdateStatusAsync(SupportTicketStatuses.Resolved);
 
         _btnClaim = new ModernButton
         {
@@ -98,8 +89,8 @@ public class formNoiDungHoTro : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(chatHeader.Width - 160, 10)
         };
+        _btnClaim.Click += async (_, _) => await UpdateStatusAsync(SupportTicketStatuses.Processing);
 
-        chatHeader.Resize += (_, _) => _lblChatHeader.Width = Math.Max(100, _btnClaim.Left - 24);
         chatHeader.Controls.AddRange(new Control[] { _lblChatHeader, _btnClaim, _btnResolve });
 
         var composer = new DoubleBufferedPanel
@@ -125,6 +116,7 @@ public class formNoiDungHoTro : Form
             Size = new Size(100, 40),
             Dock = DockStyle.Right
         };
+        _btnSend.Click += async (_, _) => await SendReplyAsync();
 
         var composerGap = new Panel { Dock = DockStyle.Right, Width = 10, BackColor = AppTheme.CardSurface };
 
@@ -132,7 +124,7 @@ public class formNoiDungHoTro : Form
         {
             Dock = DockStyle.Fill,
             Icon = IconChar.Pen,
-            PlaceholderText = "Nhập phản hồi hỗ trợ cho khách hàng..."
+            PlaceholderText = "Nhập phản hồi..."
         };
 
         composer.Controls.Add(_txtReply);
@@ -153,21 +145,122 @@ public class formNoiDungHoTro : Form
         chatCard.Controls.Add(composer);
         chatCard.Controls.Add(chatHeader);
         Controls.Add(chatCard);
+
+        SignalRService.Instance.MessageReceived += OnMessageReceived;
     }
 
-    private void OnStandaloneMessage(SupportMessageDto msg) { }
+    private void OnMessageReceived(SupportMessageDto msg)
+    {
+        SignalRService.SafeInvoke(this, () => AppendRealtimeMessage(msg));
+    }
 
-    public async Task LoadTicketAsync(SupportTicketSummaryDto ticket) => await Task.CompletedTask;
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            SignalRService.Instance.MessageReceived -= OnMessageReceived;
+        }
+        base.Dispose(disposing);
+    }
 
-    public void AppendRealtimeMessage(SupportMessageDto msg) { }
+    public async Task LoadTicketAsync(SupportTicketSummaryDto ticket)
+    {
+        _ticketId = ticket.TicketId;
+        _lblChatHeader.Text = $"#{_ticketId} - {ticket.CustomerName}";
 
-    private async Task SendReplyAsync() => await Task.CompletedTask;
+        var res = await ApiClient.GetAsync<List<SupportMessageDto>>($"api/admin/support/tickets/{_ticketId}/messages");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
 
-    private async Task UpdateStatusAsync(string status) => await Task.CompletedTask;
+        _renderedMessageIds.Clear();
+        _flowMessages.SuspendLayout();
+        _flowMessages.Controls.Clear();
+
+        foreach (var msg in res.Data)
+        {
+            AddMessage(msg);
+        }
+        _flowMessages.ResumeLayout();
+        ScrollToBottom();
+    }
+
+    public void AddMessage(SupportMessageDto msg)
+    {
+        if (msg.Id > 0 && !_renderedMessageIds.Add(msg.Id))
+            return;
+
+        bool isMe = string.Equals(msg.SenderRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(msg.SenderRole, UserRoles.Support, StringComparison.OrdinalIgnoreCase);
+        int rowW = Math.Max(420, _flowMessages.ClientSize.Width - 36);
+        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW));
+    }
+
+    public void AppendRealtimeMessage(SupportMessageDto msg)
+    {
+        if (msg.TicketId != _ticketId) return;
+        AddMessage(msg);
+        ScrollToBottom();
+    }
+
+    private void ScrollToBottom()
+    {
+        if (_flowMessages.Controls.Count > 0)
+        {
+            _flowMessages.ScrollControlIntoView(_flowMessages.Controls[_flowMessages.Controls.Count - 1]);
+        }
+    }
+
+    private async Task SendReplyAsync()
+    {
+        if (_ticketId <= 0)
+        {
+            UiHelper.ShowError("Chọn ticket hỗ trợ.", FindForm());
+            return;
+        }
+
+        string text = _txtReply.Text.Trim();
+        if (string.IsNullOrWhiteSpace(text)) return;
+
+        if (!SignalRService.Instance.IsConnected)
+        {
+            await SignalRService.Instance.StartAsync();
+            if (!SignalRService.Instance.IsConnected)
+            {
+                UiHelper.ShowError("Không thể kết nối tới máy chủ hỗ trợ.", FindForm());
+                return;
+            }
+        }
+
+        _btnSend.Enabled = false;
+        try
+        {
+            bool sent = await SignalRService.Instance.SendMessageAsync(_ticketId, text);
+            if (sent)
+            {
+                _txtReply.Text = string.Empty;
+            }
+            else
+            {
+                UiHelper.ShowError("Gửi tin nhắn thất bại.", FindForm());
+            }
+        }
+        finally
+        {
+            _btnSend.Enabled = true;
+        }
+    }
+
+    private async Task UpdateStatusAsync(string status)
+    {
+
+    }
 }
 
 /// <summary>
-/// Hỗ trợ khách hàng (formHoTroKhachHang) gồm thống kê trạng thái, lọc ticket và nhúng formNoiDungHoTro realtime.
+/// Hỗ trợ khách hàng (formHoTroKhachHang)
 /// </summary>
 public class formHoTroKhachHang : Form
 {
@@ -223,10 +316,6 @@ public class formHoTroKhachHang : Form
         _statPending = new BadgeLabel();
         _statProcessing = new BadgeLabel();
         _statResolved = new BadgeLabel();
-        _statTotal.SetColors("Tổng: 0", AppTheme.PrimarySoft, AppTheme.Primary);
-        _statPending.SetColors("Chờ: 0", AppTheme.WarningBg, AppTheme.WarningFg);
-        _statProcessing.SetColors("Đang xử lý: 0", AppTheme.InfoBg, AppTheme.InfoFg);
-        _statResolved.SetColors("Đã xong: 0", AppTheme.SuccessBg, AppTheme.SuccessFg);
         statsFlow.Controls.AddRange(new Control[] { _statTotal, _statPending, _statProcessing, _statResolved });
 
         var filterBar = new DoubleBufferedPanel
@@ -277,16 +366,6 @@ public class formHoTroKhachHang : Form
                 await _chatPanel.LoadTicketAsync(ticket);
             }
         };
-        _dgvTickets.DoubleClick += async (_, _) =>
-        {
-            if (_dgvTickets.CurrentRow?.DataBoundItem is SupportTicketSummaryDto ticket)
-            {
-                using var popup = new formNoiDungHoTro(ticket, standaloneDialog: true);
-                popup.TicketStatusUpdated += () => _ = LoadAsync();
-                popup.ShowDialog(FindForm());
-                await LoadAsync();
-            }
-        };
 
         queueCard.Controls.Add(_dgvTickets);
         queueCard.Controls.Add(filterBar);
@@ -294,12 +373,9 @@ public class formHoTroKhachHang : Form
 
         _chatPanel = new formNoiDungHoTro
         {
-            TopLevel = false,
-            FormBorderStyle = FormBorderStyle.None,
             Dock = DockStyle.Fill,
             Margin = new Padding(10, 0, 0, 0)
         };
-        _chatPanel.Show();
         _chatPanel.TicketStatusUpdated += async () => await LoadAsync();
 
         split.Controls.Add(queueCard, 0, 0);
@@ -307,5 +383,49 @@ public class formHoTroKhachHang : Form
         Controls.Add(split);
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        string title = _txtTitle.Text.Trim();
+        string status;
+        if (_cbStatus.SelectedIndex > 0)
+        {
+            status = _cbStatus.SelectedItem.ToString();
+        }
+        else
+        {
+            status = "";
+        }
+
+        var res = await ApiClient.GetAsync<AdminSupportTicketListResponseData>("api/admin/support/tickets");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        _suppressSelectionChanged = true;
+        _dgvTickets.DataSource = res.Data.Tickets.Items;
+        if (_dgvTickets.Columns["TicketId"] != null) _dgvTickets.Columns["TicketId"].Visible = false;
+        if (_dgvTickets.Columns["Title"] != null) _dgvTickets.Columns["Title"].HeaderText = "Tiêu đề";
+        if (_dgvTickets.Columns["CustomerName"] != null) _dgvTickets.Columns["CustomerName"].HeaderText = "Khách hàng";
+        if (_dgvTickets.Columns["Status"] != null) _dgvTickets.Columns["Status"].HeaderText = "Trạng thái";
+        if (_dgvTickets.Columns["HandlerName"] != null) _dgvTickets.Columns["HandlerName"].HeaderText = "Người xử lý";
+        if (_dgvTickets.Columns["LastMessageAt"] != null)
+        {
+            _dgvTickets.Columns["LastMessageAt"].HeaderText = "Cập nhật";
+            _dgvTickets.Columns["LastMessageAt"].DefaultCellStyle.Format = "HH:mm dd/MM";
+        }
+        _suppressSelectionChanged = false;
+
+        if (res.Data.Tickets.Items.Count > 0)
+        {
+            var target = res.Data.Tickets.Items.FirstOrDefault(t => t.TicketId == _selectedTicketId);
+            if (target != null)
+            {
+                await _chatPanel.LoadTicketAsync(target);
+            }
+        }
+    }
+
+    public void AppendRealtimeMessage(SupportMessageDto msg) => _chatPanel.AppendRealtimeMessage(msg);
 }

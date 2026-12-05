@@ -92,7 +92,14 @@ namespace BusBooking.Client.Services
 
         public static async Task LogoutAsync()
         {
-            await PostAsync<object>("api/auth/logout");
+            try
+            {
+                await PostAsync<object>("api/auth/logout");
+            }
+            finally
+            {
+                Token = null;
+            }
         }
     }
 }

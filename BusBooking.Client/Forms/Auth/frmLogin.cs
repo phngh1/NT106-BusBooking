@@ -78,14 +78,11 @@ public class frmLogin : Form
             Size = new Size(330, 46)
         };
 
-
         pnlHero.Controls.AddRange(new Control[]
         {
             logoWrap, lblBrand, lblTag,
         });
 
-
-        // Cột phải: Card đăng nhập trắng bo góc 12px
         var pnlRight = new DoubleBufferedPanel
         {
             Dock = DockStyle.Fill,
@@ -183,6 +180,7 @@ public class frmLogin : Form
 
                 if (res.Success && res.Data != null)
                 {
+                    ApiClient.Token = res.Data.Token;
                     SessionManager.Login(res.Data);
                     DialogResult = DialogResult.OK;
                     Close();
@@ -198,8 +196,6 @@ public class frmLogin : Form
                 _btnLogin.Enabled = true;
             }
         };
-
-
 
         var lnkForgot = new LinkLabel
         {

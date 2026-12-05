@@ -188,7 +188,54 @@ public class formQuanLyXe : Form
         Controls.Add(split);
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        string plate = _txtPlate.Text?.Trim() ?? "";
+        string status;
+        if (_cbStatus.SelectedIndex > 0)
+        {
+            status = _cbStatus.SelectedItem.ToString();
+        }
+        else
+        {
+            status = "";
+        }
+        
+        var vehicleRes = await ApiClient.GetAsync<PagedResult<AdminVehicleDto>>("api/admin/vehicles");
+        if (vehicleRes.Success && vehicleRes.Data != null)
+        {
+            _dgvVehicles.DataSource = vehicleRes.Data.Items;
+            if (_dgvVehicles.Columns["VehicleId"] != null) _dgvVehicles.Columns["VehicleId"].Visible = false;
+            if (_dgvVehicles.Columns["VehicleTypeId"] != null) _dgvVehicles.Columns["VehicleTypeId"].Visible = false;
+            if (_dgvVehicles.Columns["LicensePlate"] != null) _dgvVehicles.Columns["LicensePlate"].HeaderText = "Biển số xe";
+            if (_dgvVehicles.Columns["VehicleType"] != null) _dgvVehicles.Columns["VehicleType"].HeaderText = "Loại xe";
+            if (_dgvVehicles.Columns["Status"] != null) _dgvVehicles.Columns["Status"].HeaderText = "Trạng thái";
+        }
 
-    private async Task EditSelectedAsync() => await Task.CompletedTask;
+        var maintRes = await ApiClient.GetAsync<MaintenanceOverviewDto>("api/admin/maintenance");
+        if (maintRes.Success && maintRes.Data != null)
+        {
+            _dgvMaintenance.DataSource = maintRes.Data.Schedules;
+            _dgvMaintenance.DataSource = maintRes.Data.Schedules;
+            if (_dgvMaintenance.Columns["Id"] != null) _dgvMaintenance.Columns["Id"].Visible = false;
+            if (_dgvMaintenance.Columns["VehicleId"] != null) _dgvMaintenance.Columns["VehicleId"].Visible = false;
+            if (_dgvMaintenance.Columns["LicensePlate"] != null) _dgvMaintenance.Columns["LicensePlate"].HeaderText = "Biển số xe";
+            if (_dgvMaintenance.Columns["StartDate"] != null) _dgvMaintenance.Columns["StartDate"].HeaderText = "Từ ngày";
+            if (_dgvMaintenance.Columns["EndDate"] != null) _dgvMaintenance.Columns["EndDate"].HeaderText = "Đến ngày";
+            if (_dgvMaintenance.Columns["Note"] != null) _dgvMaintenance.Columns["Note"].HeaderText = "Nội dung bảo trì";
+        }
+    }
+
+    private async Task EditSelectedAsync()
+    {
+        if (_dgvVehicles.CurrentRow?.DataBoundItem is not AdminVehicleDto vehicle)
+        {
+            UiHelper.ShowError("Chọn xe để sửa.", FindForm());
+            return;
+        }
+
+        using var dlg = new formSuaXe(vehicle.VehicleId);
+        if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+            await LoadAsync();
+    }
 }

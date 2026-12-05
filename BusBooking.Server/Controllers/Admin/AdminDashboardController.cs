@@ -78,13 +78,8 @@ public class AdminDashboardController : ControllerBase
     // 24. GET /api/admin/dashboard/upcoming-trips
     [HttpGet("upcoming-trips")]
     public async Task<IActionResult> GetUpcomingTrips(
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
 
         await _seatLockService.ReleaseExpiredLocksAsync(ct: ct);
 
@@ -97,8 +92,6 @@ public class AdminDashboardController : ControllerBase
 
         var items = await query
             .OrderBy(tr => tr.DepartureTime)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(tr => new UpcomingTripDto
             {
                 TripId = tr.Id,
@@ -113,9 +106,9 @@ public class AdminDashboardController : ControllerBase
         var paged = new PagedResult<UpcomingTripDto>
         {
             Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems
+            Page = 1,
+            PageSize = items.Count,
+            TotalItems = items.Count
         };
 
         return Ok(ApiResponse<PagedResult<UpcomingTripDto>>.Ok(paged, "Thành công"));
