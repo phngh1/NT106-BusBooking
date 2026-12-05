@@ -1,11 +1,16 @@
 using BusBooking.Client.Controls;
+using BusBooking.Client.Helpers;
+using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
+using BusBooking.Shared.Enums;
 
 namespace BusBooking.Client.Forms.Customer;
 
 public class frmTicketDetail : Form
 {
+    private readonly ModernButton _btnSimulatePaid;
+
     public frmTicketDetail(AdminTicketDetailDto detail) : this(new TicketDetailDto
     {
         TicketId = detail.TicketId,
@@ -104,6 +109,19 @@ public class frmTicketDetail : Form
         AddInfo("Điểm trả", detail.DropoffPoint);
         AddInfo("Tổng tiền & Thanh toán", $"{AppTheme.FormatVnd(detail.TotalAmount)} ({detail.PaymentMethod})", AppTheme.Accent);
 
+        _btnSimulatePaid = new ModernButton
+        {
+            Text = "Xác nhận thanh toán",
+            Icon = FontAwesome.Sharp.IconChar.CheckCircle,
+            FillColor = AppTheme.MomoBrand,
+            HoverColor = Color.FromArgb(131, 24, 67),
+            ForeColor = Color.White,
+            Location = new Point(90, 424),
+            Size = new Size(250, 38),
+            Enabled = detail.OrderId.HasValue && detail.Status == TicketStatuses.PendingPayment
+        };
+        _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge);
+
         var btnClose = new ModernButton
         {
             Text = "Đóng",
@@ -114,7 +132,29 @@ public class frmTicketDetail : Form
         };
         btnClose.Click += (_, _) => Close();
 
-        card.Controls.AddRange(new Control[] { lblCode, badge, picQr, btnClose });
+        card.Controls.AddRange(new Control[] { lblCode, badge, picQr, _btnSimulatePaid, btnClose });
         Controls.Add(card);
+    }
+
+    private async Task SimulatePaymentAsync(TicketDetailDto detail, BadgeLabel badge)
+    {
+        if (!detail.OrderId.HasValue) return;
+
+        await UiHelper.RunButtonActionAsync(_btnSimulatePaid, "Đang xử lý...", async () =>
+        {
+            var response = await ApiClient.PostAsync<PaymentStatusResponseData>(
+                $"api/payments/momo/simulate/{detail.OrderId.Value}", new { });
+
+            if (!response.Success || response.Data == null)
+            {
+                UiHelper.ShowError(response.Message, this);
+                return;
+            }
+
+            detail.Status = response.Data.Status;
+            badge.SetSemanticStatus(detail.Status);
+            _btnSimulatePaid.Enabled = false;
+            UiHelper.ShowInfo("Thanh toán thành công.", this);
+        }, this);
     }
 }

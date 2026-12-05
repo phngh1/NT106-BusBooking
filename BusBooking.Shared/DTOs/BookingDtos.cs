@@ -146,6 +146,7 @@ public class MyTicketDto
 public class TicketDetailDto
 {
     public int TicketId { get; set; }
+    public int? OrderId { get; set; }
     public string TicketCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public TicketTripSummaryDto Trip { get; set; } = new();

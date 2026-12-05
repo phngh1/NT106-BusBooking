@@ -35,7 +35,7 @@ public class frmPaymentQR : Form
 
         Text = $"Thanh toán MoMo - Vé {booking.OrderCode}";
         var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
-        Size = new Size(540, Math.Min(700, Math.Max(560, workArea.Height - 24)));
+        Size = new Size(600, Math.Min(700, Math.Max(560, workArea.Height - 24)));
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -59,7 +59,7 @@ public class frmPaymentQR : Form
         var momoHeader = new RoundedCardPanel
         {
             Location = new Point(24, 20),
-            Size = new Size(432, 64),
+            Size = new Size(492, 64),
             CornerRadius = 12,
             SurfaceColor = AppTheme.MomoBrand,
             BorderThickness = 0,
@@ -93,7 +93,8 @@ public class frmPaymentQR : Form
             Font = AppTheme.CaptionFont,
             ForeColor = Color.FromArgb(252, 231, 243),
             BackColor = AppTheme.MomoBrand,
-            AutoSize = true,
+            AutoSize = false,
+            Size = new Size(450, 24),
             Location = new Point(58, 36)
         };
         momoHeader.Controls.AddRange(new Control[] { iconQr, lblMomoTitle, lblOrder });
@@ -102,7 +103,7 @@ public class frmPaymentQR : Form
         var ticketSummary = new RoundedCardPanel
         {
             Location = new Point(24, 94),
-            Size = new Size(432, 56),
+            Size = new Size(492, 56),
             CornerRadius = 10,
             SurfaceColor = AppTheme.SubtleBg,
             BorderColor = AppTheme.CardBorder,
@@ -139,13 +140,13 @@ public class frmPaymentQR : Form
             ForeColor = AppTheme.Accent,
             BackColor = AppTheme.CardSurface,
             Location = new Point(24, 156),
-            Size = new Size(432, 38),
+            Size = new Size(492, 38),
             TextAlign = ContentAlignment.MiddleCenter
         };
 
         _statusBadge = new BadgeLabel
         {
-            Location = new Point(135, 198),
+            Location = new Point(165, 198),
             Size = new Size(210, 28)
         };
         _statusBadge.SetSemanticStatus(booking.Status);
@@ -153,7 +154,7 @@ public class frmPaymentQR : Form
         var qrFrame = new RoundedCardPanel
         {
             Size = new Size(210, 210),
-            Location = new Point(135, 236),
+            Location = new Point(165, 236),
             CornerRadius = 12,
             SurfaceColor = Color.White,
             BorderColor = AppTheme.MomoBrand,
@@ -178,21 +179,9 @@ public class frmPaymentQR : Form
             BackColor = AppTheme.CardSurface,
             UseMnemonic = false,
             Location = new Point(24, 456),
-            Size = new Size(432, 36),
+            Size = new Size(492, 36),
             TextAlign = ContentAlignment.MiddleCenter
         };
-
-        var btnOpenBrowser = new ModernButton
-        {
-            Text = "Mở liên kết MoMo",
-            Icon = IconChar.Qrcode,
-            FillColor = AppTheme.MomoBrand,
-            HoverColor = Color.FromArgb(131, 24, 67),
-            Location = new Point(24, 502),
-            Size = new Size(206, 40)
-        };
-        btnOpenBrowser.Click += (_, _) => OpenPayUrl();
-
    
         _btnSimulatePaid = new ModernButton
         {
@@ -202,7 +191,7 @@ public class frmPaymentQR : Form
             HoverColor = Color.FromArgb(131, 24, 67),
             ForeColor = Color.White,
             Location = new Point(24, 502),
-            Size = new Size(432, 40)
+            Size = new Size(238, 40)
         };
         _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(); // goi ham gia de mo phong thanh toan
         // Check trang thai thanh toan
@@ -215,8 +204,8 @@ public class frmPaymentQR : Form
             ForeColor = AppTheme.Primary,
             BorderColor = AppTheme.Primary,
             BorderWidth = 1,
-            Location = new Point(242, 502),
-            Size = new Size(214, 40)
+            Location = new Point(278, 502),
+            Size = new Size(238, 40)
         };
         _btnCheckStatus.Click += async (_, _) => await CheckPaymentStatusAsync();
 
@@ -225,7 +214,7 @@ public class frmPaymentQR : Form
         {
             momoHeader, ticketSummary, lblAmount, _statusBadge,
             qrFrame, _lblHint,
-            btnOpenBrowser, _btnCheckStatus, _btnSimulatePaid // Them vao nut gia lap
+             _btnCheckStatus, _btnSimulatePaid // Them vao nut gia lap
         });
 
         Controls.Add(card);
@@ -318,8 +307,6 @@ public class frmPaymentQR : Form
         if (_statusBadge.Parent != null)
             _statusBadge.Location = new Point((_statusBadge.Parent.ClientSize.Width - _statusBadge.Width) / 2, 198);
     }
-
-    private void OpenPayUrl() { }
 
     public static Image GenerateQrBitmap(string payload)
     {

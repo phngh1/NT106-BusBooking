@@ -105,6 +105,7 @@ public class TicketsController : ControllerBase
         var data = new TicketDetailDto
         {
             TicketId = ticket.Id,
+            OrderId = ticket.OrderId,
             TicketCode = ticket.TicketCode,
             Status = ticket.Status,
             Trip = new TicketTripSummaryDto

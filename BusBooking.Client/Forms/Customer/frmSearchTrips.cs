@@ -97,11 +97,6 @@ public class frmSearchTrips : Form
 
         _btnSearch.Click += async (_, _) => await SearchAsync();
 
-
-
-
-
-
         searchBar.Controls.AddRange(new Control[] { _cbFrom, btnSwap, _cbTo, _dtpDate, _btnSearch });
 
         // Results Toolbar
@@ -134,9 +129,9 @@ public class frmSearchTrips : Form
             ForeColor = AppTheme.TextSecondary,
             BorderColor = AppTheme.CardBorder,
             BorderWidth = 1,
-            Size = new Size(134, 32),
+            Size = new Size(180, 32),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(pnlToolbar.Width - 280, 10)
+            Location = new Point(0, 10)
         };
         btnSortTime.Click += (_, _) => { _sortByPrice = false; RenderTripCards(); };
 
@@ -150,13 +145,20 @@ public class frmSearchTrips : Form
             ForeColor = AppTheme.TextSecondary,
             BorderColor = AppTheme.CardBorder,
             BorderWidth = 1,
-            Size = new Size(134, 32),
+            Size = new Size(180, 32),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(pnlToolbar.Width - 138, 10)
+            Location = new Point(0, 10)
         };
         btnSortPrice.Click += (_, _) => { _sortByPrice = true; RenderTripCards(); };
 
         pnlToolbar.Controls.AddRange(new Control[] { _lblResultCount, btnSortTime, btnSortPrice });
+        void LayoutSortButtons()
+        {
+            btnSortPrice.Location = new Point(pnlToolbar.ClientSize.Width - btnSortPrice.Width - 4, 10);
+            btnSortTime.Location = new Point(btnSortPrice.Left - btnSortTime.Width - 8, 10);
+        }
+        pnlToolbar.Resize += (_, _) => LayoutSortButtons();
+        LayoutSortButtons();
 
         _flowTrips = new DoubleBufferedFlowLayoutPanel
         {

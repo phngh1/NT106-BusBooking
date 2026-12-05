@@ -34,55 +34,28 @@ public class frmLogin : Form
         {
             Dock = DockStyle.Left,
             Width = 390,
-            Padding = new Padding(34, 42, 34, 30)
+            Padding = Padding.Empty
         };
 
-        var logoWrap = new RoundedCardPanel
-        {
-            Size = new Size(54, 54),
-            CornerRadius = 14,
-            SurfaceColor = Color.FromArgb(49, 46, 129),
-            BorderColor = Color.FromArgb(99, 102, 241),
-            BorderThickness = 1,
-            Location = new Point(34, 42),
-            Padding = new Padding(6)
-        };
-        logoWrap.Controls.Add(new IconPictureBox
+        var heroImage = new PictureBox
         {
             Dock = DockStyle.Fill,
-            IconChar = IconChar.Bus,
-            IconSize = 25,
-            IconColor = Color.FromArgb(199, 210, 254),
-            BackColor = Color.Transparent,
-            SizeMode = PictureBoxSizeMode.CenterImage
-        });
-
-        var lblBrand = new Label
-        {
-            Text = "BusBooking",
-            Font = new Font("Segoe UI", 22f, FontStyle.Bold),
-            ForeColor = Color.White,
-            BackColor = Color.Transparent,
-            AutoSize = true,
-            Location = new Point(100, 46)
+            Image = Assets.vertical_brand_poster,
+            SizeMode = PictureBoxSizeMode.StretchImage,
+            BackColor = Color.FromArgb(11, 15, 25)
         };
 
-        var lblTag = new Label
+        var heroImageFrame = new RoundedCardPanel
         {
-            Text = "Nền tảng đặt vé xe khách & điều hành thông minh",
-            Font = AppTheme.BodyFont,
-            ForeColor = Color.FromArgb(199, 210, 254),
-            BackColor = Color.Transparent,
-            UseMnemonic = false,
-            Location = new Point(34, 114),
-            Size = new Size(330, 46)
+            Dock = DockStyle.Fill,
+            CornerRadius = 12,
+            SurfaceColor = Color.FromArgb(11, 15, 25),
+            BorderColor = Color.FromArgb(71, 85, 140),
+            BorderThickness = 4,
+            Padding = Padding.Empty
         };
-
-
-        pnlHero.Controls.AddRange(new Control[]
-        {
-            logoWrap, lblBrand, lblTag,
-        });
+        heroImageFrame.Controls.Add(heroImage);
+        pnlHero.Controls.Add(heroImageFrame);
 
 
         // Cột phải: Card đăng nhập trắng bo góc 12px
@@ -118,7 +91,6 @@ public class frmLogin : Form
             Location = new Point(34, 126),
             Size = new Size(392, 42),
             Icon = IconChar.User,
-            PlaceholderText = "vd: nguyenvana@gmail.com"
         };
 
         var lblPass = UiHelper.CreateFieldLabel("MẬT KHẨU", 34, 182);
@@ -127,7 +99,6 @@ public class frmLogin : Form
             Location = new Point(34, 204),
             Size = new Size(392, 42),
             Icon = IconChar.Lock,
-            PlaceholderText = "Nhập mật khẩu...",
             UseSystemPasswordChar = true
         };
 
@@ -226,8 +197,8 @@ public class frmLogin : Form
             ForeColor = AppTheme.AccentHover,
             BorderColor = AppTheme.Accent,
             BorderWidth = 1,
-            Location = new Point(236, 354),
-            Size = new Size(190, 38)
+            Location = new Point(196, 354),
+            Size = new Size(230, 38)
         };
         btnRegister.Click += (_, _) =>
         {

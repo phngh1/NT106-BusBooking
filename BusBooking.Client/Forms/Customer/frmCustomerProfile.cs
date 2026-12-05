@@ -151,7 +151,7 @@ public class frmCustomerProfile : Form
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
             Location = new Point(24, 232),
-            Size = new Size(200, 42)
+            Size = new Size(250, 42)
         };
         _btnChangePass.Click += async (_, _) => await ChangePasswordAsync();
 
