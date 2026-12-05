@@ -19,7 +19,9 @@ public class BusChassisControl : DoubleBufferedPanel
     public event EventHandler<TripSeatDto>? SeatSelected;
 
     public bool AllowSelectingBooked { get; set; }
-
+    private readonly HashSet<int> _selectedSeatIds = new();
+    public int MaxSelection { get; set; } = 1; // Mặc định 1 để Admin dùng như cũ, muốn đổi thì admin chỉ cần cài lại MaxSelection = 5 theo frm của Admin
+    public event EventHandler<IReadOnlyList<TripSeatDto>>? SeatsSelectionChanged; // Thông báo khi hiển thị khi click chọn ghế
     public BusChassisControl()
     {
         BackColor = AppTheme.CardSurface;
@@ -95,7 +97,7 @@ public class BusChassisControl : DoubleBufferedPanel
         _pnlDecksHost.Controls.Add(chassisCard);
         _pnlDecksHost.ResumeLayout();
     }
-
+    //Doi voi truong hop chon it ghe
     public void SetSelectedSeat(int? seatId)
     {
         _selectedSeatId = seatId;
@@ -103,6 +105,18 @@ public class BusChassisControl : DoubleBufferedPanel
         {
             btn.IsSelected = seatId.HasValue && btn.Seat.SeatId == seatId.Value;
         }
+    }
+    //Doi voi truong hop chon nhieu ghe
+    public void SetSelectedSeats(IEnumerable<int> seatIds)
+    {
+        // Soạn danh sách ghế chọn cũ
+        _selectedSeatIds.Clear();
+        // Nạp danh sách ghế mới
+        foreach (int id in seatIds.Take(Math.Max(1, MaxSelection)))
+            _selectedSeatIds.Add(id);
+        // Cập nhật giao diện tô màu
+        foreach (var btn in _seatButtons)
+            btn.IsSelected = _selectedSeatIds.Contains(btn.Seat.SeatId);
     }
 
     private RoundedCardPanel BuildDeckContainer(string title, List<TripSeatDto> seats, bool isSleeper, int width)
@@ -148,16 +162,51 @@ public class BusChassisControl : DoubleBufferedPanel
             {
                 Size = new Size(btnW, btnH),
                 Margin = new Padding(4),
-                IsSelected = _selectedSeatId.HasValue && _selectedSeatId.Value == seat.SeatId
+                //  quyết định xem nút ghế hiện tại có đang được chọn hay không
+                IsSelected = MaxSelection > 1
+                    ? _selectedSeatIds.Contains(seat.SeatId)
+                    : (_selectedSeatId.HasValue && _selectedSeatId.Value == seat.SeatId) 
             };
 
             btn.Click += (_, _) =>
             {
                 if (!btn.IsSelectable && !AllowSelectingBooked)
                     return;
+                // Trg hợp chọn 1 ghế
+                if (MaxSelection <= 1)
+                {
+                    SetSelectedSeat(btn.Seat.SeatId);
+                    SeatSelected?.Invoke(this, btn.Seat);
+                    return;
+                }
+                // Trg hợp bỏ chọn ghế
+                if (_selectedSeatIds.Contains(btn.Seat.SeatId))
+                {
+                    _selectedSeatIds.Remove(btn.Seat.SeatId);
+                    btn.IsSelected = false;
+                }
+                // trg hợp chọn nhiều ghế
+                else
+                {
+                    if (_selectedSeatIds.Count >= MaxSelection)
+                    {
+                        MessageBox.Show(
+                            $"Mỗi đơn hàng chỉ được chọn tối đa {MaxSelection} ghế.",
+                            "Giới hạn chọn ghế",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
 
-                SetSelectedSeat(btn.Seat.SeatId);
-                SeatSelected?.Invoke(this, btn.Seat);
+                    _selectedSeatIds.Add(btn.Seat.SeatId);
+                    btn.IsSelected = true;
+                }
+
+                var selectedList = _seatButtons
+                    .Where(b => _selectedSeatIds.Contains(b.Seat.SeatId))
+                    .Select(b => b.Seat)
+                    .ToList();
+                SeatsSelectionChanged?.Invoke(this, selectedList); // Phat tin hieu kem danh sach ghe moi ra cho frmSeatSelection
             };
 
             _seatButtons.Add(btn);
