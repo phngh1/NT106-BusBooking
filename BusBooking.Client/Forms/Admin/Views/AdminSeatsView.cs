@@ -133,7 +133,7 @@ public class formGhe : Form
     {
         _currentTripId = tripId;
 
-        var res = await ApiClient.GetAsync<AdminTripSeatsResponseData>($"api/admin/trips?{tripId}/seats");
+        var res = await ApiClient.GetAsync<AdminTripSeatsResponseData>($"api/admin/trips/{tripId}/seats");
         if (!res.Success || res.Data == null)
         {
             UiHelper.ShowError(res.Message, FindForm());

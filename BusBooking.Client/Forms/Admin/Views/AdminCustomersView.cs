@@ -120,7 +120,21 @@ public class formTraCuuKhachHang : Form
 
     public async Task LoadAsync()
     {
-        var res = await ApiClient.GetAsync<PagedResult<AdminCustomerDto>>("api/admin/customers");
+        var queryParams = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(_txtName.Text))
+            queryParams.Add($"fullName={Uri.EscapeDataString(_txtName.Text.Trim())}");
+
+        if (!string.IsNullOrWhiteSpace(_txtEmail.Text))
+            queryParams.Add($"email={Uri.EscapeDataString(_txtEmail.Text.Trim())}");
+
+        if (!string.IsNullOrWhiteSpace(_txtPhone.Text))
+            queryParams.Add($"phone={Uri.EscapeDataString(_txtPhone.Text.Trim())}");
+
+        string url = "api/admin/customers";
+        if (queryParams.Count > 0) url += "?" + string.Join("&", queryParams);
+
+        var res = await ApiClient.GetAsync<PagedResult<AdminCustomerDto>>(url);
         if (!res.Success || res.Data == null)
         {
             UiHelper.ShowError(res.Message, FindForm());

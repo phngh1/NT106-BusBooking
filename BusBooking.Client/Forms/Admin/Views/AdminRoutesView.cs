@@ -118,18 +118,16 @@ public class formQuanLyTuyenXe : Form
 
     public async Task LoadAsync()
     {
-        string code = _txtCode.Text?.Trim();
-        string status;
-        if (_cbStatus.SelectedIndex > 0)
-        {
-            status = _cbStatus.SelectedItem.ToString();
-        }
-        else
-        {
-            status = "";
-        }
+        var queryParams = new List<string>();
 
-        var url = $"api/admin/routes?code={code}&status={status}";
+        if (!string.IsNullOrWhiteSpace(_txtCode.Text))
+            queryParams.Add($"routeCode={Uri.EscapeDataString(_txtCode.Text.Trim())}");
+
+        if (_cbStatus.SelectedIndex > 0 && _cbStatus.SelectedItem != null)
+            queryParams.Add($"status={Uri.EscapeDataString(_cbStatus.SelectedItem.ToString()!)}");
+
+        string url = "api/admin/routes";
+        if (queryParams.Count > 0) url += "?" + string.Join("&", queryParams);
 
         var res = await ApiClient.GetAsync<PagedResult<AdminRouteDto>>(url);
         if (!res.Success || res.Data == null)
