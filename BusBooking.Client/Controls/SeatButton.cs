@@ -3,18 +3,14 @@ using BusBooking.Client.Helpers;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Enums;
-using FontAwesome.Sharp;
 
 namespace BusBooking.Client.Controls;
 
 /// <summary>
-/// Nút chọn ghế/giường bo góc với icon ghế và hiệu ứng hover/chọn mượt mà.
+/// Nút chọn ghế bo góc
 /// </summary>
 public class SeatButton : Control
 {
-    private static readonly Dictionary<(bool IsSleeper, int State), Bitmap> IconCache = new();
-
-    private bool _isSleeper;
     private bool _hovered;
     private bool _isSelected;
 
@@ -32,10 +28,9 @@ public class SeatButton : Control
 
     public bool IsSelectable => Seat.Status == SeatStatuses.Available;
 
-    public SeatButton(TripSeatDto seat, bool isSleeper)
+    public SeatButton(TripSeatDto seat)
     {
         Seat = seat;
-        _isSleeper = isSleeper;
         DoubleBuffered = true;
         SetStyle(
             ControlStyles.UserPaint |
@@ -51,25 +46,12 @@ public class SeatButton : Control
         Cursor = IsSelectable ? Cursors.Hand : Cursors.No;
     }
 
-    public void UpdateSeat(TripSeatDto seat, bool isSleeper)
+    public void UpdateSeat(TripSeatDto seat)
     {
         Seat = seat;
-        _isSleeper = isSleeper;
         if (!IsSelectable) _isSelected = false;
         Cursor = IsSelectable ? Cursors.Hand : Cursors.No;
         Invalidate();
-    }
-
-    private static Bitmap GetStateBitmap(bool isSleeper, int state, Color color)
-    {
-        var key = (isSleeper, state);
-        if (!IconCache.TryGetValue(key, out var bmp))
-        {
-            IconChar icon = isSleeper ? IconChar.Bed : IconChar.Chair;
-            bmp = icon.ToBitmap(color, 18);
-            IconCache[key] = bmp;
-        }
-        return bmp;
     }
 
     protected override void OnMouseEnter(EventArgs e)
@@ -135,35 +117,30 @@ public class SeatButton : Control
         Color fill;
         Color border;
         Color textColor;
-        Bitmap? iconBmp;
 
         if (_isSelected && IsSelectable)
         {
             fill = AppTheme.Primary;
             border = AppTheme.PrimaryDark;
             textColor = Color.White;
-            iconBmp = GetStateBitmap(_isSleeper, 1, Color.White);
         }
         else if (Seat.Status == SeatStatuses.Available)
         {
             fill = _hovered ? AppTheme.PrimarySoft : AppTheme.CardSurface;
             border = _hovered ? AppTheme.Primary : Color.FromArgb(203, 213, 225);
             textColor = AppTheme.TextPrimary;
-            iconBmp = GetStateBitmap(_isSleeper, 0, AppTheme.Primary);
         }
         else if (Seat.Status == SeatStatuses.Pending)
         {
             fill = AppTheme.WarningBg;
             border = Color.FromArgb(245, 158, 11);
             textColor = AppTheme.WarningFg;
-            iconBmp = GetStateBitmap(_isSleeper, 2, AppTheme.WarningFg);
         }
         else
         {
             fill = AppTheme.NeutralBg;
             border = Color.FromArgb(203, 213, 225);
             textColor = AppTheme.NeutralFg;
-            iconBmp = GetStateBitmap(_isSleeper, 3, AppTheme.NeutralFg);
         }
 
         using (var fillBrush = new SolidBrush(fill))
@@ -176,19 +153,14 @@ public class SeatButton : Control
             e.Graphics.DrawPath(pen, path);
         }
 
-        // Gối đầu ghế trên cùng để tạo hình dáng ghế/giường trực quan
+        // Gối đầu ghế trên cùng để tạo hình dáng ghế trực quan
         var headrestRect = new Rectangle(Width / 2 - 14, 5, 28, 4);
         using (var headBrush = new SolidBrush(_isSelected ? Color.FromArgb(180, Color.White) : border))
         {
             e.Graphics.FillRectangle(headBrush, headrestRect);
         }
 
-        if (iconBmp != null)
-        {
-            e.Graphics.DrawImage(iconBmp, (Width - iconBmp.Width) / 2, 13);
-        }
-
-        var textRect = new Rectangle(4, 34, Width - 8, 22);
+        var textRect = new Rectangle(4, 10, Width - 8, Height - 14);
         TextRenderer.DrawText(
             e.Graphics,
             Seat.SeatCode,
