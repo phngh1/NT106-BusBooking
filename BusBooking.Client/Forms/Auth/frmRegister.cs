@@ -40,7 +40,6 @@ public class frmRegister : Form
         };
         _lblStepInfo = new Label
         {
-            Text = "Bước 1: Điền thông tin và bấm Gửi mã xác thực OTP.",
             Font = AppTheme.CaptionFont,
             ForeColor = AppTheme.TextSecondary,
             BackColor = AppTheme.CardSurface,
@@ -63,7 +62,6 @@ public class frmRegister : Form
             Location = new Point(26, 110),
             Size = new Size(400, 40),
             Icon = IconChar.User,
-            PlaceholderText = "Nguyễn Văn A"
         };
         var lblEmail = UiHelper.CreateFieldLabel("EMAIL ĐĂNG KÝ", 26, 160);
         _txtEmail = new ModernTextBox
@@ -71,7 +69,6 @@ public class frmRegister : Form
             Location = new Point(26, 182),
             Size = new Size(400, 40),
             Icon = IconChar.IdCard,
-            PlaceholderText = "email@example.com"
         };
 
         var lblPass = UiHelper.CreateFieldLabel("MẬT KHẨU (TỐI THIỂU 6 KÝ TỰ)", 26, 232);
@@ -80,7 +77,6 @@ public class frmRegister : Form
             Location = new Point(26, 254),
             Size = new Size(400, 40),
             Icon = IconChar.Lock,
-            PlaceholderText = "Nhập mật khẩu...",
             UseSystemPasswordChar = true
         };
 
@@ -100,7 +96,6 @@ public class frmRegister : Form
             Location = new Point(26, 384),
             Size = new Size(130, 42),
             Icon = IconChar.Key,
-            PlaceholderText = "123456"
         };
 
         _btnComplete = new ModernButton

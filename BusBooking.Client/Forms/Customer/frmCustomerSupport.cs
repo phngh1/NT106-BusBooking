@@ -92,9 +92,9 @@ public class frmCustomerSupport : Form
         var pnlBottom = new DoubleBufferedPanel
         {
             Dock = DockStyle.Bottom,
-            Height = 74,
+            Height = 60,
             BackColor = AppTheme.CardSurface,
-            Padding = new Padding(18, 15, 18, 15)
+            Padding = new Padding(18, 10, 18, 10)
         };
         pnlBottom.Paint += (_, e) =>
         {
@@ -109,7 +109,7 @@ public class frmCustomerSupport : Form
             IconSize = 14,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(116, 42),
+            Size = new Size(116, 40),
             Dock = DockStyle.Right
         };
 
@@ -264,7 +264,9 @@ public class frmCustomerSupport : Form
             SurfaceColor = isMe ? AppTheme.Primary : AppTheme.SubtleBg,
             Padding = new Padding(12, 8, 12, 8),
             MaximumSize = new Size((int)(rowW * 0.72), 0),
-            AutoSize = true
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = Size.Empty
         };
 
         var lblText = new Label
@@ -293,6 +295,7 @@ public class frmCustomerSupport : Form
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = bubble.SurfaceColor
         };
         stack.Controls.Add(lblText);

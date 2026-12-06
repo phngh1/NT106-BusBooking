@@ -27,7 +27,7 @@ public class frmMainCustomer : Form
 
     public frmMainCustomer()
     {
-        Text = "BusBooking - Hệ thống Đặt vé xe trực tuyến";
+        Text = "BusBooking";
         Size = new Size(1280, 820);
         MinimumSize = new Size(1080, 700);
         StartPosition = FormStartPosition.CenterScreen;
@@ -48,48 +48,17 @@ public class frmMainCustomer : Form
         var brandPanel = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 64,
+            Height = 96,
             BackColor = AppTheme.SidebarBg
         };
-        var brandIconWrap = new RoundedCardPanel
-        {
-            Size = new Size(36, 36),
-            CornerRadius = 10,
-            SurfaceColor = Color.FromArgb(49, 46, 129),
-            BorderColor = Color.FromArgb(99, 102, 241),
-            BorderThickness = 1,
-            Location = new Point(6, 10),
-            Padding = new Padding(6)
-        };
-        brandIconWrap.Controls.Add(new IconPictureBox
+        var brandImage = new PictureBox
         {
             Dock = DockStyle.Fill,
-            IconChar = IconChar.Bus,
-            IconSize = 18,
-            IconColor = Color.FromArgb(199, 210, 254),
-            BackColor = Color.Transparent,
-            SizeMode = PictureBoxSizeMode.CenterImage
-        });
-        brandPanel.Controls.Add(brandIconWrap);
-        brandPanel.Controls.Add(new Label
-        {
-            Text = "BusBooking",
-            Font = new Font("Segoe UI", 16f, FontStyle.Bold),
-            ForeColor = Color.White,
-            BackColor = AppTheme.SidebarBg,
-            AutoSize = true,
-            Location = new Point(48, 6)
-        });
-        brandPanel.Controls.Add(new Label
-        {
-            Text = "CỔNG KHÁCH HÀNG",
-            Font = new Font("Segoe UI Semibold", 8f),
-            ForeColor = AppTheme.SidebarMuted,
-            BackColor = AppTheme.SidebarBg,
-            AutoSize = true,
-            Location = new Point(50, 36)
-        });
-
+            Image = Assets.logo_chuy_n_i_vi_t_dark_sidebar_winforms,
+            SizeMode = PictureBoxSizeMode.StretchImage,
+            BackColor = AppTheme.SidebarBg
+        };
+        brandPanel.Controls.Add(brandImage);
         // User Card ở đáy Sidebar
         var bottomUserPanel = new RoundedCardPanel
         {
@@ -258,23 +227,20 @@ public class frmMainCustomer : Form
 
         SetActiveMenu(navSearch);
         ShowPage(_searchForm, "Tìm chuyến xe trực tuyến");
-
+        // Dùng để tải dữ liệu và bật kết nối thời gian thực
         Load += async (_, _) =>
         {
+            // Tải dữ liệu 
             await _searchForm.SearchAsync();
             await _notificationsForm.LoadAsync();
             //Dang ky mo ket noi SignalR 
             SignalRService.Instance.ConnectionStateChanged += OnSignalRConnectionChanged;
             SignalRService.Instance.MessageReceived += OnSupportMessageReceived;
             SignalRService.Instance.NotificationReceived += OnNotificationReceived;
+            // Cập nhật giao diện theo trạng thái kết nối hiện tại trước khi bắt đầu
             OnSignalRConnectionChanged(SignalRService.Instance.IsConnected);
-
-            Load += async (_, _) =>
-            {
-                await _searchForm.SearchAsync();
-                await _notificationsForm.LoadAsync();
-                await SignalRService.Instance.StartAsync();
-            };
+            // Chính thức mở đường truyền kết nối
+            await SignalRService.Instance.StartAsync();
         };
     }
 

@@ -1,7 +1,9 @@
 using BusBooking.Client.Controls;
+using BusBooking.Client.Helpers;
 using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
+using BusBooking.Shared.Models;
 using FontAwesome.Sharp;
 
 namespace BusBooking.Client.Forms.Customer;
@@ -13,6 +15,7 @@ public class frmNotifications : Form
 {
     private readonly ModernButton _btnRefresh;
     private readonly DoubleBufferedFlowLayoutPanel _flow;
+    private bool _isLoading;
 
     public event Action<int>? UnreadCountChanged;
 
@@ -78,5 +81,100 @@ public class frmNotifications : Form
         Controls.Add(topBar);
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        if (_isLoading) return;
+        _isLoading = true;
+        _btnRefresh.SetLoading(true, "Đang tải...");
+
+        try
+        {
+            var response = await ApiClient.GetAsync<PagedResult<NotificationDto>>(
+                "api/notifications?page=1&pageSize=100");
+
+            if (!response.Success || response.Data == null)
+            {
+                UiHelper.ShowError(response.Message, this);
+                return;
+            }
+
+            _flow.SuspendLayout();
+            _flow.Controls.Clear();
+
+            int unreadCount = response.Data.Items.Count(notification => !notification.IsRead);
+            UnreadCountChanged?.Invoke(unreadCount);
+
+            if (response.Data.Items.Count == 0)
+            {
+                _flow.Controls.Add(new Label
+                {
+                    Text = "Bạn chưa có thông báo nào.",
+                    AutoSize = true,
+                    Font = AppTheme.BodyFont,
+                    ForeColor = AppTheme.TextMuted,
+                    Padding = new Padding(12)
+                });
+            }
+            else
+            {
+                foreach (var notification in response.Data.Items)
+                    _flow.Controls.Add(CreateNotificationCard(notification));
+            }
+        }
+        finally
+        {
+            _flow.ResumeLayout(true);
+            _isLoading = false;
+            _btnRefresh.SetLoading(false);
+        }
+    }
+
+    private Control CreateNotificationCard(NotificationDto notification)
+    {
+        var card = new RoundedCardPanel
+        {
+            Width = Math.Max(460, _flow.ClientSize.Width - 28),
+            Height = 108,
+            Margin = new Padding(0, 0, 0, 10),
+            Padding = new Padding(16),
+            SurfaceColor = notification.IsRead ? AppTheme.CardSurface : AppTheme.PrimarySoft,
+            BorderColor = notification.IsRead ? AppTheme.CardBorder : AppTheme.Primary
+        };
+
+        var title = new Label
+        {
+            Text = notification.Title,
+            AutoSize = true,
+            Font = AppTheme.CardTitleFont,
+            ForeColor = AppTheme.TextPrimary,
+            BackColor = Color.Transparent,
+            Location = new Point(16, 12)
+        };
+
+        var content = new Label
+        {
+            Text = notification.Content,
+            AutoEllipsis = true,
+            AutoSize = false,
+            Width = card.Width - 32,
+            Height = 38,
+            Font = AppTheme.BodyFont,
+            ForeColor = AppTheme.TextSecondary,
+            BackColor = Color.Transparent,
+            Location = new Point(16, 38)
+        };
+
+        var time = new Label
+        {
+            Text = notification.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
+            AutoSize = true,
+            Font = AppTheme.CaptionFont,
+            ForeColor = AppTheme.TextMuted,
+            BackColor = Color.Transparent,
+            Location = new Point(16, 80)
+        };
+
+        card.Controls.AddRange(new Control[] { title, content, time });
+        return card;
+    }
 }

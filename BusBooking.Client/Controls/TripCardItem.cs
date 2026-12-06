@@ -36,17 +36,6 @@ public class TripCardItem : RoundedCardPanel
             Location = new Point(22, 18)
         };
 
-        var arrowIcon = new IconPictureBox
-        {
-            IconChar = IconChar.Bus,
-            IconSize = 18,
-            IconColor = AppTheme.Primary,
-            BackColor = AppTheme.CardSurface,
-            Size = new Size(24, 24),
-            Location = new Point(116, 25),
-            SizeMode = PictureBoxSizeMode.CenterImage
-        };
-
         var span = trip.EstimatedArrival - trip.DepartureTime;
         string durationText = span.TotalMinutes > 0
             ? $"{(int)span.TotalHours}g {span.Minutes:D2}p"
@@ -58,8 +47,10 @@ public class TripCardItem : RoundedCardPanel
             Font = AppTheme.CaptionBoldFont,
             ForeColor = AppTheme.TextMuted,
             BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(144, 29)
+            AutoSize = false,
+            Size = new Size(132, 24),
+            TextAlign = ContentAlignment.MiddleCenter,
+            Location = new Point(138, 25)
         };
 
         var lblArrival = new Label
@@ -69,7 +60,7 @@ public class TripCardItem : RoundedCardPanel
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
             AutoSize = true,
-            Location = new Point(252, 18)
+            Location = new Point(282, 18)
         };
 
         // Tuyến đường + Mã chuyến + Loại xe
@@ -163,7 +154,7 @@ public class TripCardItem : RoundedCardPanel
 
         Controls.AddRange(new Control[]
         {
-            lblDeparture, arrowIcon, lblDuration, lblArrival,
+            lblDeparture, lblDuration, lblArrival,
             lblRoute, lblDate, codeBadge, vehicleIcon, lblVehicle,
             seatsBadge, lblPrice, _btnSelect
         });

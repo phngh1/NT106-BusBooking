@@ -76,7 +76,6 @@ public class frmForgotPassword : Form
             Location = new Point(26, 244),
             Size = new Size(168, 42),
             Icon = IconChar.Key,
-            PlaceholderText = "123456"
         };
 
         _btnVerifyOtp = new ModernButton
@@ -92,7 +91,6 @@ public class frmForgotPassword : Form
         _btnVerifyOtp.Click += async (_, _) => await VerifyOtpAsync();
         _lblInfo = new Label
         {
-            Text = "Nhập email đã đăng ký để nhận mã xác thực OTP.",
             Font = AppTheme.CaptionFont,
             ForeColor = AppTheme.TextSecondary,
             BackColor = AppTheme.CardSurface,

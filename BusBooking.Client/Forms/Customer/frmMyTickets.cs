@@ -74,9 +74,9 @@ public class frmMyTickets : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Size = new Size(118, 38),
+            Size = new Size(140, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(header.Width - 284, 8)
+            Location = new Point(0, 8)
         };
         _btnRefresh.Click += async (_, _) => await LoadAsync();
         _btnDetail = new ModernButton
@@ -86,12 +86,19 @@ public class frmMyTickets : Form
             IconSize = 14,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(156, 38),
+            Size = new Size(180, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(header.Width - 156, 8)
+            Location = new Point(0, 8)
         };
         _btnDetail.Click += async (_, _) => await OpenSelectedDetailAsync();
         header.Controls.AddRange(new Control[] { lblTitle, _cbStatus, _btnRefresh, _btnDetail });
+        void LayoutHeaderButtons()
+        {
+            _btnDetail.Location = new Point(header.ClientSize.Width - _btnDetail.Width - 4, 8);
+            _btnRefresh.Location = new Point(_btnDetail.Left - _btnRefresh.Width - 8, 8);
+        }
+        header.Resize += (_, _) => LayoutHeaderButtons();
+        LayoutHeaderButtons();
 
         _dgvTickets = new DataGridView
         {
