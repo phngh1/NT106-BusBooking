@@ -4,6 +4,7 @@ using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using FontAwesome.Sharp;
+using System.Windows.Forms.Design;
 
 namespace BusBooking.Client.Forms.Admin.Views;
 
@@ -81,6 +82,7 @@ public class formQuanLyTruyCap : Form
             Size = new Size(176, 36),
             Margin = new Padding(0)
         };
+        _btnLock.Click += async (_, _) => await LockSelectedAsync();
 
         _btnRefresh = new ModernButton
         {
@@ -93,6 +95,7 @@ public class formQuanLyTruyCap : Form
             Size = new Size(100, 36),
             Margin = new Padding(0, 0, 8, 0)
         };
+        _btnRefresh.Click += async (_, _) => await LoadAsync();
 
         var accActions = new FlowLayoutPanel
         {
@@ -150,9 +153,64 @@ public class formQuanLyTruyCap : Form
         split.Controls.Add(accCard, 0, 0);
         split.Controls.Add(permCard, 1, 0);
         Controls.Add(split);
+
+        Load += async (_, _) => await LoadAsync();
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        var res = await ApiClient.GetAsync<StaffAccountsResponseData>("api/admin/staff-accounts");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
 
-    private async Task LockSelectedAsync() => await Task.CompletedTask;
+        _dgvAccounts.DataSource = res.Data.Accounts;
+        if (_dgvAccounts.Columns["AccountId"] != null) _dgvAccounts.Columns["AccountId"].Visible = false;
+        if (_dgvAccounts.Columns["FullName"] != null) _dgvAccounts.Columns["FullName"].HeaderText = "Họ và tên";
+        if (_dgvAccounts.Columns["Email"] != null) _dgvAccounts.Columns["Email"].HeaderText = "Email";
+        if (_dgvAccounts.Columns["Role"] != null) _dgvAccounts.Columns["Role"].HeaderText = "Vai trò";
+        if (_dgvAccounts.Columns["Status"] != null) _dgvAccounts.Columns["Status"].HeaderText = "Trạng thái";
+
+        _dgvPermissions.DataSource = res.Data.Permissions.Select(p => new
+        {
+            VaiTro = p.Role,
+            ChucNangDuocPhep = string.Join(", ", p.Functions)
+        }).ToList();
+        if (_dgvPermissions.Columns["VaiTro"] != null)
+        {
+            _dgvPermissions.Columns["VaiTro"].HeaderText = "Vai trò";
+            _dgvPermissions.Columns["VaiTro"].FillWeight = 28;
+        }
+        if (_dgvPermissions.Columns["ChucNangDuocPhep"] != null)
+        {
+            _dgvPermissions.Columns["ChucNangDuocPhep"].HeaderText = "Quyền";
+            _dgvPermissions.Columns["ChucNangDuocPhep"].FillWeight = 72;
+        }
+    }
+
+    private async Task LockSelectedAsync()
+    {
+        if (_dgvAccounts.CurrentRow?.DataBoundItem is not StaffAccountDto acc)
+        {
+            UiHelper.ShowError("Chọn một tài khoản nhân viên.", FindForm());
+            return;
+        }
+
+        if (MessageBox.Show(FindForm(),
+                $"Xác nhận khóa tài khoản {acc.FullName} ({acc.Email})?",
+                "Xác nhận khóa", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var res = await ApiClient.PutAsync<LockStaffResponseData>($"api/admin/staff-accounts/{acc.AccountId}/lock");
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        UiHelper.ShowInfo($"Đã khóa tài khoản {acc.Email}.", FindForm());
+        await LoadAsync();
+    }
 }

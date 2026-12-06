@@ -23,12 +23,6 @@ public class formQuanLyVe : Form
     private readonly ModernButton _btnDetail;
     private readonly ModernButton _btnCounterBook;
     private readonly DataGridView _dgv;
-    private readonly ModernButton _btnPrev;
-    private readonly ModernButton _btnNext;
-    private readonly Label _lblPage;
-
-    private int _page = 1;
-    private int _totalPages = 1;
 
     public formQuanLyVe()
     {
@@ -84,7 +78,7 @@ public class formQuanLyVe : Form
             Location = new Point(300, 9),
             Size = new Size(100, 38)
         };
-        _btnSearch.Click += async (_, _) => { _page = 1; await LoadAsync(); };
+        _btnSearch.Click += async (_, _) => { await LoadAsync(); };
 
         _btnCounterBook = new ModernButton
         {
@@ -121,54 +115,71 @@ public class formQuanLyVe : Form
             _txtCode, _cbTrip, _cbStatus, _btnSearch, _btnDetail, _btnCounterBook
         });
 
-        var pager = new DoubleBufferedPanel { Dock = DockStyle.Bottom, Height = 44, BackColor = AppTheme.CardSurface };
-        _btnPrev = new ModernButton
-        {
-            Text = "Trước",
-            Icon = IconChar.ChevronLeft,
-            IconSize = 12,
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(88, 32),
-            Location = new Point(0, 8)
-        };
-        _btnNext = new ModernButton
-        {
-            Text = "Sau",
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(76, 32),
-            Location = new Point(96, 8)
-        };
-        _lblPage = new Label
-        {
-            Text = "Trang 1/1",
-            Font = AppTheme.CaptionBoldFont,
-            ForeColor = AppTheme.TextMuted,
-            BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(186, 15)
-        };
-        _btnPrev.Click += async (_, _) => { if (_page > 1) { _page--; await LoadAsync(); } };
-        _btnNext.Click += async (_, _) => { if (_page < _totalPages) { _page++; await LoadAsync(); } };
-        pager.Controls.AddRange(new Control[] { _btnPrev, _btnNext, _lblPage });
-
         _dgv = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgv, "Status", "Channel");
         _dgv.DoubleClick += async (_, _) => await ShowDetailAsync();
 
         card.Controls.Add(_dgv);
-        card.Controls.Add(pager);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+
+        Load += async (_, _) => await LoadAsync();
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        string code = _txtCode.Text?.Trim() ?? "";
+        string status;
+        if (_cbStatus.SelectedIndex > 0)
+        {
+            status = _cbStatus.SelectedItem?.ToString();
+        }
+        else
+        {
+            status = "";
+        }
 
-    private async Task ShowDetailAsync() => await Task.CompletedTask;
+        var url = $"api/admin/tickets?ticketCode={code}&status={status}";
+        var res = await ApiClient.GetAsync<PagedResult<AdminTicketDto>>(url);
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
 
+        _dgv.DataSource = res.Data.Items;
+        if (_dgv.Columns["TicketId"] != null) _dgv.Columns["TicketId"].Visible = false;
+        if (_dgv.Columns["TicketCode"] != null) _dgv.Columns["TicketCode"].HeaderText = "Mã vé";
+        if (_dgv.Columns["TripCode"] != null) _dgv.Columns["TripCode"].HeaderText = "Chuyến";
+        if (_dgv.Columns["PassengerName"] != null) _dgv.Columns["PassengerName"].HeaderText = "Hành khách";
+        if (_dgv.Columns["SeatCode"] != null) _dgv.Columns["SeatCode"].HeaderText = "Ghế";
+        if (_dgv.Columns["TotalAmount"] != null)
+        {
+            _dgv.Columns["TotalAmount"].HeaderText = "Tổng tiền";
+            _dgv.Columns["TotalAmount"].DefaultCellStyle.Format = "N0";
+        }
+        if (_dgv.Columns["Channel"] != null) _dgv.Columns["Channel"].HeaderText = "Kênh bán";
+        if (_dgv.Columns["Status"] != null) _dgv.Columns["Status"].HeaderText = "Trạng thái";
+    }
+
+    private async Task ShowDetailAsync()
+    {
+        if (_dgv.CurrentRow?.DataBoundItem is not AdminTicketDto ticket)
+        {
+            UiHelper.ShowError("Chọn vé để xem", FindForm());
+            return;
+        }
+
+        var res = await ApiClient.GetAsync<AdminTicketDetailDto>($"api/admin/tickets/{ticket.TicketId}");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        using var dlg = new frmTicketDetail(res.Data);
+        dlg.ShowDialog(FindForm());
+    }
 
     private sealed record TripFilterItem(int TripId, string Label);
 }

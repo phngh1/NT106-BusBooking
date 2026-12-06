@@ -18,7 +18,6 @@ public class formGhe : Form
     private readonly ComboBox _cbTrip;
     private readonly ModernButton _btnRefresh;
     private readonly BusChassisControl _chassis;
-    private readonly Label _lblTripMeta;
     private bool _suppressTripSelect;
     private int _currentTripId;
 
@@ -51,16 +50,6 @@ public class formGhe : Form
             }
         };
 
-        _lblTripMeta = new Label
-        {
-            Text = string.Empty,
-            Font = AppTheme.CaptionBoldFont,
-            ForeColor = AppTheme.PrimaryDark,
-            BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(494, 42)
-        };
-
         _btnRefresh = new ModernButton
         {
             Text = "Làm mới",
@@ -74,7 +63,9 @@ public class formGhe : Form
             Location = new Point(topCard.Width - 144, 32)
         };
 
-        topCard.Controls.AddRange(new Control[] { _cbTrip, _lblTripMeta, _btnRefresh });
+        _btnRefresh.Click += async (_, _) => await LoadAsync();
+
+        topCard.Controls.AddRange(new Control[] { _cbTrip, _btnRefresh });
 
         var chassisCard = new RoundedCardPanel
         {
@@ -105,11 +96,52 @@ public class formGhe : Form
         Controls.Add(chassisCard);
         Controls.Add(spacer);
         Controls.Add(topCard);
+
+        Load += async (_, _) => await LoadAsync();
     }
 
-    public async Task LoadAsync(int? focusTripId = null) => await Task.CompletedTask;
+    public async Task LoadAsync(int? focusTripId = null)
+    {
+        var res = await ApiClient.GetAsync<PagedResult<AdminTripDto>>("api/admin/trips");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
 
-    private async Task LoadTripSeatsAsync(int tripId) => await Task.CompletedTask;
+        var items = res.Data.Items.Select(t => new TripSelectOption(t.TripId, $"{t.TripCode} - {t.RouteName} - ({t.DepartureTime:HH:mm dd/MM}) - [{t.Status}]")).ToList();
+
+        _suppressTripSelect = true;
+        _cbTrip.DataSource = items;
+        _cbTrip.DisplayMember = nameof(TripSelectOption.TripId);
+        _cbTrip.ValueMember = nameof(TripSelectOption.TripId);
+
+        var targetID = focusTripId ?? (_cbTrip.SelectedIndex > 0 ? _currentTripId : items.FirstOrDefault()?.TripId);
+        if (items.Any(i => i.TripId == targetID))
+        {
+            _cbTrip.SelectedValue = targetID;
+        }
+        _suppressTripSelect = false;
+
+        if (_cbTrip.SelectedItem is TripSelectOption option)
+        {
+            await LoadAsync(option.TripId);
+        }
+    }
+
+    private async Task LoadTripSeatsAsync(int tripId)
+    {
+        _currentTripId = tripId;
+
+        var res = await ApiClient.GetAsync<AdminTripSeatsResponseData>($"api/admin/trips?{tripId}/seats");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        _chassis.BindSeats(res.Data.Seats);
+    }
 
     private sealed record TripSelectOption(int TripId, string Display);
 }

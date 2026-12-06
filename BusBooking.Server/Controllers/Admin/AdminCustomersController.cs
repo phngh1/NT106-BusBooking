@@ -26,14 +26,8 @@ public class AdminCustomersController : ControllerBase
         [FromQuery] string? fullName,
         [FromQuery] string? email,
         [FromQuery] string? phone,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
-
         var query = _db.Users
             .AsNoTracking()
             .Where(u => u.Role == UserRoles.Customer);
@@ -60,8 +54,6 @@ public class AdminCustomersController : ControllerBase
 
         var items = await query
             .OrderByDescending(u => u.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(u => new AdminCustomerDto
             {
                 CustomerId = u.Id,
@@ -75,9 +67,9 @@ public class AdminCustomersController : ControllerBase
         var paged = new PagedResult<AdminCustomerDto>
         {
             Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems
+            Page = 1,
+            PageSize = items.Count,
+            TotalItems = items.Count
         };
 
         return Ok(ApiResponse<PagedResult<AdminCustomerDto>>.Ok(paged, "Thành công"));
