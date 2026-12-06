@@ -96,8 +96,6 @@ public class formGhe : Form
         Controls.Add(chassisCard);
         Controls.Add(spacer);
         Controls.Add(topCard);
-
-        Load += async (_, _) => await LoadAsync();
     }
 
     public async Task LoadAsync(int? focusTripId = null)
@@ -125,7 +123,7 @@ public class formGhe : Form
 
         if (_cbTrip.SelectedItem is TripSelectOption option)
         {
-            await LoadAsync(option.TripId);
+            await LoadTripSeatsAsync(option.TripId);
         }
     }
 

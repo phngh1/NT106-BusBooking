@@ -112,7 +112,7 @@ public class formQuanLyVe : Form
 
         toolbar.Controls.AddRange(new Control[]
         {
-            _txtCode, _cbTrip, _cbStatus, _btnSearch, _btnDetail, _btnCounterBook
+            _txtCode, _cbStatus, _btnSearch, _btnDetail, _btnCounterBook
         });
 
         _dgv = new DataGridView { Dock = DockStyle.Fill };
@@ -122,8 +122,6 @@ public class formQuanLyVe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
-
-        Load += async (_, _) => await LoadAsync();
     }
 
     public async Task LoadAsync()

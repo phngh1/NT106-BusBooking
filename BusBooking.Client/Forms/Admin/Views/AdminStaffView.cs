@@ -1,4 +1,5 @@
 using BusBooking.Client.Controls;
+using BusBooking.Client.Forms.Admin.Dialogs;
 using BusBooking.Client.Helpers;
 using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
@@ -14,6 +15,8 @@ namespace BusBooking.Client.Forms.Admin.Views;
 public class formQuanLyTruyCap : Form
 {
     private readonly ModernButton _btnRefresh;
+    private readonly ModernButton _btnAdd;
+    private readonly ModernButton _btnUnlock;
     private readonly ModernButton _btnLock;
     private readonly DataGridView _dgvAccounts;
     private readonly DataGridView _dgvPermissions;
@@ -71,6 +74,32 @@ public class formQuanLyTruyCap : Form
             AutoEllipsis = true
         };
 
+        _btnAdd = new ModernButton
+        {
+            Text = "Thêm nhân viên",
+            Icon = IconChar.UserPlus,
+            IconSize = 13,
+            FillColor = AppTheme.Primary,
+            HoverColor = AppTheme.PrimaryHover,
+            ForeColor = Color.White,
+            Size = new Size(150, 36),
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        _btnAdd.Click += async (_, _) => await AddStaffAsync();
+
+        _btnUnlock = new ModernButton
+        {
+            Text = "Mở khóa tài khoản",
+            Icon = IconChar.Unlock,
+            IconSize = 13,
+            FillColor = AppTheme.SuccessBg,
+            HoverColor = Color.FromArgb(187, 247, 208),
+            ForeColor = AppTheme.SuccessFg,
+            Size = new Size(168, 36),
+            Margin = new Padding(0, 0, 8, 0)
+        };
+        _btnUnlock.Click += async (_, _) => await UnlockSelectedAsync();
+
         _btnLock = new ModernButton
         {
             Text = "Khóa tài khoản",
@@ -109,6 +138,8 @@ public class formQuanLyTruyCap : Form
             Padding = new Padding(0)
         };
         accActions.Controls.Add(_btnRefresh);
+        accActions.Controls.Add(_btnAdd);
+        accActions.Controls.Add(_btnUnlock);
         accActions.Controls.Add(_btnLock);
 
         accHeader.Controls.Add(lblAccTitle, 0, 0);
@@ -211,6 +242,48 @@ public class formQuanLyTruyCap : Form
         }
 
         UiHelper.ShowInfo($"Đã khóa tài khoản {acc.Email}.", FindForm());
+        await LoadAsync();
+    }
+
+    private async Task AddStaffAsync()
+    {
+        using var dlg = new frmAddStaff();
+        if (dlg.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        var req = dlg.RequestData;
+        var res = await ApiClient.PostAsync<StaffAccountDto>("api/admin/staff-accounts", req);
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        UiHelper.ShowInfo($"Đã thêm nhân viên {req.Email}.", FindForm());
+        await LoadAsync();
+    }
+
+    private async Task UnlockSelectedAsync()
+    {
+        if (_dgvAccounts.CurrentRow?.DataBoundItem is not StaffAccountDto acc)
+        {
+            UiHelper.ShowError("Chọn một tài khoản nhân viên.", FindForm());
+            return;
+        }
+
+        if (MessageBox.Show(FindForm(),
+                $"Xác nhận mở khóa tài khoản {acc.FullName} ({acc.Email})?",
+                "Xác nhận mở khóa", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var res = await ApiClient.PutAsync<LockStaffResponseData>($"api/admin/staff-accounts/{acc.AccountId}/unlock");
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        UiHelper.ShowInfo($"Đã mở khóa tài khoản {acc.Email}.", FindForm());
         await LoadAsync();
     }
 }
