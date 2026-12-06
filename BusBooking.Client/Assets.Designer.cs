@@ -69,9 +69,9 @@ namespace BusBooking.Client {
                 return ((System.Drawing.Bitmap)(obj));
             }
         }
-
+        
         /// <summary>
-        ///   Looks up the vertical brand poster used by the login hero panel.
+        ///   Looks up a localized resource of type System.Drawing.Bitmap.
         /// </summary>
         internal static System.Drawing.Bitmap vertical_brand_poster {
             get {

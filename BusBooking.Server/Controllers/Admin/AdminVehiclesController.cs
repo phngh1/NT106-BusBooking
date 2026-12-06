@@ -35,14 +35,8 @@ public class AdminVehiclesController : ControllerBase
     public async Task<IActionResult> GetVehicles(
         [FromQuery] string? licensePlate,
         [FromQuery] string? status,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
-
         var query = _db.Vehicles.AsNoTracking().AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(licensePlate))
@@ -61,8 +55,6 @@ public class AdminVehiclesController : ControllerBase
 
         var items = await query
             .OrderBy(v => v.LicensePlate)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(v => new AdminVehicleDto
             {
                 VehicleId = v.Id,
@@ -76,9 +68,9 @@ public class AdminVehiclesController : ControllerBase
         var paged = new PagedResult<AdminVehicleDto>
         {
             Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems
+            Page = 1,
+            PageSize = items.Count,
+            TotalItems = items.Count
         };
 
         return Ok(ApiResponse<PagedResult<AdminVehicleDto>>.Ok(paged, "Thành công"));

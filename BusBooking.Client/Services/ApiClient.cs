@@ -89,5 +89,17 @@ namespace BusBooking.Client.Services
             }
             catch { return null; }
         }
+
+        public static async Task LogoutAsync()
+        {
+            try
+            {
+                await PostAsync<object>("api/auth/logout");
+            }
+            finally
+            {
+                Token = null;
+            }
+        }
     }
 }

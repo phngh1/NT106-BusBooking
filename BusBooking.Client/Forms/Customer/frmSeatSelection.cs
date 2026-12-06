@@ -288,7 +288,7 @@ public class frmSeatSelection : Form
         // loai bo ghe da bi nguoi khac mua mat
         _selectedSeats = _selectedSeats.Where(s => availableIds.Contains(s.SeatId)).ToList();
         _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
-        _chassis.BindSeats(res.Data.Seats, res.Data.VehicleType);
+        _chassis.BindSeats(res.Data.Seats);
         UpdateSelectionSummary();
         // Ve lai so do xe
         _cbPickup.DataSource = res.Data.PickupPoints;

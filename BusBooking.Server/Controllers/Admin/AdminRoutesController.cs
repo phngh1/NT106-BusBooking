@@ -28,13 +28,8 @@ public class AdminRoutesController : ControllerBase
     public async Task<IActionResult> GetRoutes(
         [FromQuery] string? routeCode,
         [FromQuery] string? status,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
 
         var now = DateTime.Now;
         var query = _db.Routes.AsNoTracking().AsQueryable();
@@ -55,8 +50,6 @@ public class AdminRoutesController : ControllerBase
 
         var items = await query
             .OrderBy(r => r.RouteCode)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(r => new AdminRouteDto
             {
                 RouteId = r.Id,
@@ -71,9 +64,9 @@ public class AdminRoutesController : ControllerBase
         var paged = new PagedResult<AdminRouteDto>
         {
             Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems
+            Page = 1,
+            PageSize = items.Count,
+            TotalItems = items.Count
         };
 
         return Ok(ApiResponse<PagedResult<AdminRouteDto>>.Ok(paged, "Thành công"));
