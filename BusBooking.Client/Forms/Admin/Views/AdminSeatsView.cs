@@ -67,6 +67,8 @@ public class formGhe : Form
 
         topCard.Controls.AddRange(new Control[] { _cbTrip, _btnRefresh });
 
+        topCard.Controls.AddRange(new Control[] { _cbTrip, _btnRefresh });
+
         var chassisCard = new RoundedCardPanel
         {
             Dock = DockStyle.Fill,
@@ -96,6 +98,37 @@ public class formGhe : Form
         Controls.Add(chassisCard);
         Controls.Add(spacer);
         Controls.Add(topCard);
+
+        Load += async (_, _) => await LoadAsync();
+    }
+
+    public async Task LoadAsync(int? focusTripId = null)
+    {
+        var res = await ApiClient.GetAsync<PagedResult<AdminTripDto>>("api/admin/trips");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        var items = res.Data.Items.Select(t => new TripSelectOption(t.TripId, $"{t.TripCode} - {t.RouteName} - ({t.DepartureTime:HH:mm dd/MM}) - [{t.Status}]")).ToList();
+
+        _suppressTripSelect = true;
+        _cbTrip.DataSource = items;
+        _cbTrip.DisplayMember = nameof(TripSelectOption.TripId);
+        _cbTrip.ValueMember = nameof(TripSelectOption.TripId);
+
+        var targetID = focusTripId ?? (_cbTrip.SelectedIndex > 0 ? _currentTripId : items.FirstOrDefault()?.TripId);
+        if (items.Any(i => i.TripId == targetID))
+        {
+            _cbTrip.SelectedValue = targetID;
+        }
+        _suppressTripSelect = false;
+
+        if (_cbTrip.SelectedItem is TripSelectOption option)
+        {
+            await LoadAsync(option.TripId);
+        }
     }
 
     public async Task LoadAsync(int? focusTripId = null)
