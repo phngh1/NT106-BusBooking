@@ -14,6 +14,7 @@ public sealed class SignalRService
     public event Action<SupportMessageDto>? MessageReceived;
     public event Action<PaymentConfirmedEventDto>? PaymentConfirmed;
     public event Action<NotificationDto>? NotificationReceived;
+    public event Action<int>? SeatsChanged;
 
     // Ngan ko cho mo nhieu cong ket noi tu mot acc
     private SignalRService() { }
@@ -30,10 +31,10 @@ public sealed class SignalRService
         // Tao URL cua Hub 
         string hubUrl = $"{ApiClient.BaseUrl.TrimEnd('/')}/hubs/support?access_token={Uri.EscapeDataString(SessionManager.AccessToken)}";
         _connection = new HubConnectionBuilder().WithUrl(hubUrl).WithAutomaticReconnect().Build();
-
+        _connection.On<int>("SeatsChanged", tripId => SeatsChanged?.Invoke(tripId));
         _connection.On<SupportMessageDto>("ReceiveMessage", msg => MessageReceived?.Invoke(msg));
         _connection.On<PaymentConfirmedEventDto>("PaymentConfirmed", evt => PaymentConfirmed?.Invoke(evt));
-        _connection.On<NotificationDto>("NotificationConfirmed", notif => NotificationReceived?.Invoke(notif));
+        _connection.On<NotificationDto>("ReceiveNotification", notif => NotificationReceived?.Invoke(notif));
 
         _connection.Reconnecting += _ =>
         {
@@ -122,6 +123,16 @@ public sealed class SignalRService
         {
         }
     }
+    public async Task JoinTripAsync(int tripId)
+    {
+        if (_connection?.State == HubConnectionState.Connected && tripId > 0)
+            await _connection.InvokeAsync("JoinTrip", tripId);
+    }
 
+    public async Task LeaveTripAsync(int tripId)
+    {
+        if (_connection?.State == HubConnectionState.Connected && tripId > 0)
+            await _connection.InvokeAsync("LeaveTrip", tripId);
+    }
 }
 
