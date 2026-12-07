@@ -15,6 +15,7 @@ public class frmNotifications : Form
 {
     private readonly ModernButton _btnRefresh;
     private readonly DoubleBufferedFlowLayoutPanel _flow;
+    private readonly List<NotificationDto> _notifications = new();
     private bool _isLoading;
 
     public event Action<int>? UnreadCountChanged;
@@ -100,11 +101,13 @@ public class frmNotifications : Form
 
             _flow.SuspendLayout();
             _flow.Controls.Clear();
+            _notifications.Clear();
+            _notifications.AddRange(response.Data.Items);
 
-            int unreadCount = response.Data.Items.Count(notification => !notification.IsRead);
+            int unreadCount = _notifications.Count(notification => !notification.IsRead);
             UnreadCountChanged?.Invoke(unreadCount);
 
-            if (response.Data.Items.Count == 0)
+            if (_notifications.Count == 0)
             {
                 _flow.Controls.Add(new Label
                 {
@@ -117,7 +120,7 @@ public class frmNotifications : Form
             }
             else
             {
-                foreach (var notification in response.Data.Items)
+                foreach (var notification in _notifications)
                     _flow.Controls.Add(CreateNotificationCard(notification));
             }
         }
@@ -138,7 +141,8 @@ public class frmNotifications : Form
             Margin = new Padding(0, 0, 0, 10),
             Padding = new Padding(16),
             SurfaceColor = notification.IsRead ? AppTheme.CardSurface : AppTheme.PrimarySoft,
-            BorderColor = notification.IsRead ? AppTheme.CardBorder : AppTheme.Primary
+            BorderColor = notification.IsRead ? AppTheme.CardBorder : AppTheme.Primary,
+            Cursor = notification.IsRead ? Cursors.Default : Cursors.Hand
         };
 
         var title = new Label
@@ -164,9 +168,13 @@ public class frmNotifications : Form
             Location = new Point(16, 38)
         };
 
+        var displayTime = notification.CreatedAt.Kind == DateTimeKind.Utc
+            ? notification.CreatedAt.ToLocalTime()
+            : notification.CreatedAt;
+
         var time = new Label
         {
-            Text = notification.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
+            Text = displayTime.ToString("dd/MM/yyyy HH:mm"),
             AutoSize = true,
             Font = AppTheme.CaptionFont,
             ForeColor = AppTheme.TextMuted,
@@ -175,6 +183,33 @@ public class frmNotifications : Form
         };
 
         card.Controls.AddRange(new Control[] { title, content, time });
+
+        async void OnCardClick(object? _, EventArgs __) => await MarkAsReadAsync(notification, card);
+        card.Click += OnCardClick;
+        title.Click += OnCardClick;
+        content.Click += OnCardClick;
+        time.Click += OnCardClick;
+
         return card;
+    }
+
+    private async Task MarkAsReadAsync(NotificationDto notification, RoundedCardPanel card)
+    {
+        if (notification.IsRead) return;
+
+        var res = await ApiClient.PutAsync<MarkNotificationReadResponseData>($"api/notifications/{notification.Id}/read");
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
+
+        notification.IsRead = true;
+        card.SurfaceColor = AppTheme.CardSurface;
+        card.BorderColor = AppTheme.CardBorder;
+        card.Cursor = Cursors.Default;
+        card.Invalidate();
+
+        UnreadCountChanged?.Invoke(_notifications.Count(n => !n.IsRead));
     }
 }

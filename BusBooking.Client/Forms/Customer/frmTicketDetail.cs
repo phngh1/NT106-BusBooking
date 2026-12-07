@@ -11,6 +11,8 @@ public class frmTicketDetail : Form
 {
     private readonly ModernButton _btnSimulatePaid;
 
+    public bool PaymentUpdated { get; private set; }
+
     public frmTicketDetail(AdminTicketDetailDto detail) : this(new TicketDetailDto
     {
         TicketId = detail.TicketId,
@@ -152,6 +154,7 @@ public class frmTicketDetail : Form
             }
 
             detail.Status = response.Data.Status;
+            PaymentUpdated = true;
             badge.SetSemanticStatus(detail.Status);
             _btnSimulatePaid.Enabled = false;
             UiHelper.ShowInfo("Thanh toán thành công.", this);
