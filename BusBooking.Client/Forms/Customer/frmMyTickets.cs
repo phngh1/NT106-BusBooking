@@ -153,6 +153,7 @@ public class frmMyTickets : Form
             UiHelper.ShowInfo("Vui lòng chọn một vé để xem chi tiết", this);
             return;
         }
+        bool shouldReload = false;
         // Khoa nut chi tiet khi dang load mo frm
         await UiHelper.RunButtonActionAsync(_btnDetail, "Đang mở...", async () =>
         {
@@ -164,7 +165,11 @@ public class frmMyTickets : Form
             }
             using var detailFrom = new frmTicketDetail(res.Data);
             detailFrom.ShowDialog(this);
+            shouldReload = detailFrom.PaymentUpdated;
         }, this);
+
+        if (shouldReload)
+            await LoadAsync();
     }
     // Ham nay thiet ke cau truc 6 cot cho bang danh sach ve
     private void ConfigureGridColumns()
