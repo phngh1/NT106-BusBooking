@@ -17,7 +17,7 @@ namespace BusBooking.Server.Controllers.Admin;
 
 [ApiController]
 [Route("api/admin/trips")]
-[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support}")]
+[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support},{UserRoles.Staff}")]
 public class AdminTripsController : ControllerBase
 {
     private static readonly HashSet<string> ValidTripStatuses = new(StringComparer.Ordinal)

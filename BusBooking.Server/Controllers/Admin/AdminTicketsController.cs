@@ -16,7 +16,7 @@ namespace BusBooking.Server.Controllers.Admin;
 
 [ApiController]
 [Route("api/admin/tickets")]
-[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support}")]
+[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support},{UserRoles.Staff}")]
 public class AdminTicketsController : ControllerBase
 {
     private static readonly EmailAddressAttribute EmailValidator = new();
