@@ -26,7 +26,7 @@ public class SeatButton : Control
         }
     }
 
-    public bool IsSelectable => Seat.Status == SeatStatuses.Available;
+    public bool IsSelectable => Seat.Status == SeatStatuses.Available || Seat.HeldByMe;
 
     public SeatButton(TripSeatDto seat)
     {

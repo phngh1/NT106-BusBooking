@@ -3,7 +3,9 @@ using BusBooking.Client.Helpers;
 using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
+using BusBooking.Shared.Enums;
 using FontAwesome.Sharp;
+using System.Windows.Forms.Design;
 
 namespace BusBooking.Client.Forms.Customer;
 
@@ -80,8 +82,8 @@ public class frmSeatSelection : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Size = new Size(136, 36),
-            Location = new Point(Math.Max(300, initW - 176), 18)
+            Size = new Size(160, 36),
+            Location = new Point(Math.Max(300, initW - 200), 18)
         };
         pnlTop.Resize += (_, _) =>
         {
@@ -89,7 +91,21 @@ public class frmSeatSelection : Form
         };
         pnlTop.Controls.AddRange(new Control[] { lblRoute, lblMeta, btnReload });
         btnReload.Click += async (_, _) => await LoadSeatsAsync();
-        Load += async (_, _) => await LoadSeatsAsync();
+        // Tai lại danh sách ghế
+        Load += async (_, _) =>
+        {
+            SignalRService.Instance.SeatsChanged += OnSeatsChanged;
+            SignalRService.Instance.ConnectionStateChanged += OnSignalRStateChanged;
+            await SignalRService.Instance.JoinTripAsync(_trip.TripId);
+            await LoadSeatsAsync();
+        };
+
+        FormClosed += (_, _) =>
+        {
+            SignalRService.Instance.SeatsChanged -= OnSeatsChanged;
+            SignalRService.Instance.ConnectionStateChanged -= OnSignalRStateChanged;
+            _ = LeaveAndReleaseOnCloseAsync();
+        };
         // Bottom fixed checkout bar
         var pnlBottom = new DoubleBufferedPanel
         {
@@ -261,6 +277,35 @@ public class frmSeatSelection : Form
             UpdateSelectionSummary();
         };
 
+        _chassis.SeatToggleRequested = async (seat, isSelecting) =>
+        {
+            if (isSelecting)
+            {
+                var res = await ApiClient.PostAsync<SeatHoldResponseData>(
+                    $"api/trips/{_trip.TripId}/seats/{seat.SeatId}/hold");
+
+                if (!res.Success)
+                {
+                    UiHelper.ShowError(res.Message, this);
+                    await LoadSeatsAsync(); // Đồng bộ lại sơ đồ vì người khác vừa giữ mất
+                    return false;
+                }
+                return true;
+            }
+            else
+            {
+                var res = await ApiClient.DeleteAsync<int>(
+                    $"api/trips/{_trip.TripId}/seats/{seat.SeatId}/hold");
+
+                if (!res.Success)
+                {
+                    UiHelper.ShowError(res.Message, this);
+                    return false;
+                }
+                return true;
+            }
+        };
+
         leftSeatCard.Controls.Add(_chassis);
 
         pnlBody.Controls.Add(leftSeatCard);
@@ -280,24 +325,24 @@ public class frmSeatSelection : Form
             UiHelper.ShowError(res.Message, this);
             return;
         }
-        // Loc danh sach cac ghe con trong
-        var availableIds = res.Data.Seats
-        .Where(s => s.Status == BusBooking.Shared.Enums.SeatStatuses.Available)
-        .Select(s => s.SeatId)
-        .ToHashSet();
-        // loai bo ghe da bi nguoi khac mua mat
-        _selectedSeats = _selectedSeats.Where(s => availableIds.Contains(s.SeatId)).ToList();
+
+        // Đồng bộ danh sách ghế đang do chính mình giữ từ Server
+        _selectedSeats = res.Data.Seats.Where(s => s.HeldByMe).ToList();
         _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
         _chassis.BindSeats(res.Data.Seats);
         UpdateSelectionSummary();
-        // Ve lai so do xe
-        _cbPickup.DataSource = res.Data.PickupPoints;
-        _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
-        _cbPickup.ValueMember = nameof(RoutePointDto.Id);
-        // Tong tien
-        _cbDropoff.DataSource = res.Data.DropoffPoints;
-        _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
-        _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+
+        // Chỉ gán điểm đón/trả lần đầu để lúc SignalR làm mới ghế không bị reset lựa chọn của khách
+        if (_cbPickup.DataSource == null)
+        {
+            _cbPickup.DataSource = res.Data.PickupPoints;
+            _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
+            _cbPickup.ValueMember = nameof(RoutePointDto.Id);
+
+            _cbDropoff.DataSource = res.Data.DropoffPoints;
+            _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
+            _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+        }
     }
     private void UpdateSelectionSummary()
     {
@@ -318,7 +363,7 @@ public class frmSeatSelection : Form
         _lblTotalFare.Text = AppTheme.FormatVnd(total);
         _btnBook.Enabled = true;
     }
-    // Xu ly quy trinh dat ve va thanh tona
+    // Xu ly quy trinh dat ve va thanh toan
     private async Task BookAsync()
     {
         if (_selectedSeats.Count == 0)
@@ -385,5 +430,30 @@ public class frmSeatSelection : Form
                 Close();
             }
         }, this);
+    }
+    private void OnSeatsChanged(int tripId)
+    {
+        if (tripId != _trip.TripId) return;
+        SignalRService.SafeInvoke(this, () => _ = LoadSeatsAsync());
+    }
+
+    private void OnSignalRStateChanged(bool connected)
+    {
+        if (connected)
+            _ = SignalRService.Instance.JoinTripAsync(_trip.TripId);
+    }
+
+    private async Task LeaveAndReleaseOnCloseAsync()
+    {
+        try
+        {
+            await SignalRService.Instance.LeaveTripAsync(_trip.TripId);
+            // Nếu thoát mà chưa bấm Đặt vé thì nhả hết ghế đang giữ để khách khác chọn ngay
+            if (!BookingSucceeded)
+                await ApiClient.DeleteAsync<int>($"api/trips/{_trip.TripId}/holds");
+        }
+        catch
+        {
+        }
     }
 }
