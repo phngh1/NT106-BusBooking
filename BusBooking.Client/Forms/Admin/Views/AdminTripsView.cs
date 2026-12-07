@@ -143,8 +143,6 @@ public class formQuanLyChuyenXe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
-
-        Load += async (_, _) => await LoadAsync();
     }
 
     public async Task LoadAsync()

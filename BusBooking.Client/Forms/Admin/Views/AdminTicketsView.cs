@@ -89,7 +89,7 @@ public class formQuanLyVe : Form
             HoverColor = AppTheme.AccentHover,
             Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 310, 9)
+            Location = new Point(toolbar.Width - 170, 9)
         };
         _btnCounterBook.Click += async (_, _) =>
         {
@@ -104,9 +104,9 @@ public class formQuanLyVe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(130, 38),
+            Size = new Size(170, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 490, 9)
+            Location = new Point(toolbar.Width - 350, 9)
         };
         _btnDetail.Click += async (_, _) => await ShowDetailAsync();
 
@@ -122,8 +122,6 @@ public class formQuanLyVe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
-
-        Load += async (_, _) => await LoadAsync();
     }
 
     public async Task LoadAsync()

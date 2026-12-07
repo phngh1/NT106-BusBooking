@@ -69,7 +69,7 @@ public class formTraCuuKhachHang : Form
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
             Location = new Point(410, 8),
-            Size = new Size(76, 38)
+            Size = new Size(100, 38)
         };
         _btnSearch.Click += async (_, _) => await LoadAsync();
         searchBar.Controls.AddRange(new Control[] { _txtName, _txtEmail, _txtPhone, _btnSearch });
@@ -114,8 +114,6 @@ public class formTraCuuKhachHang : Form
         split.Controls.Add(leftCard, 0, 0);
         split.Controls.Add(rightCard, 1, 0);
         Controls.Add(split);
-
-        Load += async (_, _) => await LoadAsync();
     }
 
     public async Task LoadAsync()
