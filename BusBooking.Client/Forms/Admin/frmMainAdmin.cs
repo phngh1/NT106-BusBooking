@@ -282,8 +282,11 @@ public class frmMainAdmin : Form
         Controls.Add(mainArea);
         Controls.Add(pnlSidebar);
 
+        SignalRService.Instance.MessageReceived += OnSupportMessage;
+
         FormClosed += (_, _) =>
         {
+            SignalRService.Instance.MessageReceived -= OnSupportMessage;
         };
 
         SetActiveMenu(navDashboard);
@@ -347,11 +350,14 @@ public class frmMainAdmin : Form
         target.BringToFront();
     }
 
-    private void OnConnectionChanged(bool connected) { }
+    private void OnSupportMessage(SupportMessageDto msg) 
+        => SignalRService.SafeInvoke(this, () => _supportForm.AppendRealtimeMessage(msg));
 
-    private void OnSupportMessage(SupportMessageDto msg) { }
-
-    private void UpdateRealtimeBadge(bool connected) { }
-
-    private async Task LogoutAsync() => await Task.CompletedTask;
+    private async Task LogoutAsync()
+    {
+        await SignalRService.Instance.StopAsync();
+        await ApiClient.LogoutAsync();
+        SessionManager.Logout();
+        this.Close();
+    }
 }

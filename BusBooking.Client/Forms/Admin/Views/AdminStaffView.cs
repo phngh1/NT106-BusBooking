@@ -32,17 +32,18 @@ public class formQuanLyTruyCap : Form
         var split = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            RowCount = 1,
+            ColumnCount = 1,
+            RowCount = 2,
             BackColor = AppTheme.CanvasBg
         };
-        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 66f));
-        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34f));
+        split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        split.RowStyles.Add(new RowStyle(SizeType.Percent, 70f));
+        split.RowStyles.Add(new RowStyle(SizeType.Percent, 30f));
 
         var accCard = new RoundedCardPanel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(20, 0, 0, 0),
+            Margin = new Padding(0, 0, 0, 12),
             CornerRadius = 12,
             SurfaceColor = AppTheme.CardSurface,
             BorderColor = AppTheme.CardBorder,
@@ -154,7 +155,7 @@ public class formQuanLyTruyCap : Form
         var permCard = new RoundedCardPanel
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(10, 0, 0, 0),
+            Margin = new Padding(0),
             CornerRadius = 12,
             SurfaceColor = AppTheme.CardSurface,
             BorderColor = AppTheme.CardBorder,
@@ -167,7 +168,7 @@ public class formQuanLyTruyCap : Form
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
             Dock = DockStyle.Top,
-            Height = 40
+            Height = 25
         });
 
         _dgvPermissions = new DataGridView
@@ -182,10 +183,8 @@ public class formQuanLyTruyCap : Form
         _dgvPermissions.BringToFront();
 
         split.Controls.Add(accCard, 0, 0);
-        split.Controls.Add(permCard, 1, 0);
+        split.Controls.Add(permCard, 0, 1);
         Controls.Add(split);
-
-        Load += async (_, _) => await LoadAsync();
     }
 
     public async Task LoadAsync()

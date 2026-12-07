@@ -6,9 +6,9 @@ namespace BusBooking.Client.Forms.Admin.Dialogs;
 
 public class frmAddStaff : Form
 {
-    private readonly TextBox _txtFullName;
-    private readonly TextBox _txtEmail;
-    private readonly TextBox _txtPassword;
+    private readonly ModernTextBox _txtFullName;
+    private readonly ModernTextBox _txtEmail;
+    private readonly ModernTextBox _txtPassword;
     private readonly ComboBox _cboRole;
 
     public CreateStaffRequest RequestData => new()
@@ -41,12 +41,12 @@ public class frmAddStaff : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (int i = 0; i < 4; i++)
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        _txtFullName = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 8) };
-        _txtEmail = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 8) };
-        _txtPassword = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 8), UseSystemPasswordChar = true };
+        _txtFullName = new ModernTextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        _txtEmail = new ModernTextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        _txtPassword = new ModernTextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4), UseSystemPasswordChar = true };
         _cboRole = new ComboBox
         {
             Dock = DockStyle.Fill,

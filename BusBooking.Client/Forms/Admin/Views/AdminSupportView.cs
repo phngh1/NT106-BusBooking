@@ -264,11 +264,6 @@ public class formNoiDungHoTro : UserControl
 /// </summary>
 public class formHoTroKhachHang : Form
 {
-    private readonly BadgeLabel _statTotal;
-    private readonly BadgeLabel _statPending;
-    private readonly BadgeLabel _statProcessing;
-    private readonly BadgeLabel _statResolved;
-
     private readonly ComboBox _cbStatus;
     private readonly ModernTextBox _txtTitle;
     private readonly ModernButton _btnFilter;
@@ -305,18 +300,6 @@ public class formHoTroKhachHang : Form
             BorderColor = AppTheme.CardBorder,
             Padding = new Padding(16)
         };
-
-        var statsFlow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 36,
-            BackColor = AppTheme.CardSurface
-        };
-        _statTotal = new BadgeLabel();
-        _statPending = new BadgeLabel();
-        _statProcessing = new BadgeLabel();
-        _statResolved = new BadgeLabel();
-        statsFlow.Controls.AddRange(new Control[] { _statTotal, _statPending, _statProcessing, _statResolved });
 
         var filterBar = new DoubleBufferedPanel
         {
@@ -369,7 +352,6 @@ public class formHoTroKhachHang : Form
 
         queueCard.Controls.Add(_dgvTickets);
         queueCard.Controls.Add(filterBar);
-        queueCard.Controls.Add(statsFlow);
 
         _chatPanel = new formNoiDungHoTro
         {
