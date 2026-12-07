@@ -52,14 +52,8 @@ public class AdminTripsController : ControllerBase
         [FromQuery] int? routeId,
         [FromQuery] string? status,
         [FromQuery] DateTime? date,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
-
         await _seatLockService.ReleaseExpiredLocksAsync(ct: ct);
 
         var query = _db.Trips.AsNoTracking().AsQueryable();
@@ -88,13 +82,9 @@ public class AdminTripsController : ControllerBase
             query = query.Where(tr => tr.DepartureTime >= start && tr.DepartureTime < end);
         }
 
-        int totalItems = await query.CountAsync(ct);
-
         var items = await query
             .OrderByDescending(tr => tr.DepartureTime)
             .ThenByDescending(tr => tr.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(tr => new AdminTripDto
             {
                 TripId = tr.Id,
@@ -114,9 +104,9 @@ public class AdminTripsController : ControllerBase
         var paged = new PagedResult<AdminTripDto>
         {
             Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalItems = totalItems
+            Page = 1,
+            PageSize = items.Count,
+            TotalItems = items.Count
         };
 
         return Ok(ApiResponse<PagedResult<AdminTripDto>>.Ok(paged, "Thành công"));

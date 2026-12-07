@@ -23,9 +23,6 @@ public class formQuanLyChuyenXe : Form
     private readonly ModernButton _btnViewSeats;
     private readonly DataGridView _dgv;
 
-    private int _page = 1;
-    private int _totalPages = 1;
-
     public event Action<int>? ViewTripSeatsRequested;
 
     public formQuanLyChuyenXe()
@@ -83,7 +80,7 @@ public class formQuanLyChuyenXe : Form
             Location = new Point(330, 9),
             Size = new Size(100, 38)
         };
-        _btnSearch.Click += async (_, _) => { _page = 1; await LoadAsync(); };
+        _btnSearch.Click += async (_, _) => { await LoadAsync(); };
 
         _btnAdd = new ModernButton
         {
@@ -99,7 +96,8 @@ public class formQuanLyChuyenXe : Form
         _btnAdd.Click += async (_, _) =>
         {
             using var dlg = new formThemChuyen();
-            if (dlg.ShowDialog(FindForm()) == DialogResult.OK) await LoadAsync();
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK) 
+                await LoadAsync();
         };
 
         _btnEdit = new ModernButton
@@ -145,9 +143,64 @@ public class formQuanLyChuyenXe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+
+        Load += async (_, _) => await LoadAsync();
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        var queryParams = new List<string>();
 
-    private async Task EditSelectedAsync() => await Task.CompletedTask;
+        if (!string.IsNullOrWhiteSpace(_txtCode.Text))
+            queryParams.Add($"tripCode={Uri.EscapeDataString(_txtCode.Text.Trim())}");
+
+        if (_cbStatus.SelectedIndex > 0 && _cbStatus.SelectedItem != null)
+            queryParams.Add($"status={Uri.EscapeDataString(_cbStatus.SelectedItem.ToString()!)}");
+
+        string url = "api/admin/trips";
+        if (queryParams.Count > 0) url += "?" + string.Join("&", queryParams);
+        
+        var res = await ApiClient.GetAsync<PagedResult<AdminTripDto>>(url);
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        _dgv.DataSource = res.Data.Items;
+        if (_dgv.Columns["TripId"] != null) _dgv.Columns["TripId"].Visible = false;
+        if (_dgv.Columns["TripCode"] != null) _dgv.Columns["TripCode"].HeaderText = "Mã chuyến";
+        if (_dgv.Columns["RouteName"] != null) _dgv.Columns["RouteName"].HeaderText = "Tuyến xe";
+        if (_dgv.Columns["DepartureTime"] != null)
+        {
+            _dgv.Columns["DepartureTime"].HeaderText = "Khởi hành";
+            _dgv.Columns["DepartureTime"].DefaultCellStyle.Format = "HH:mm dd/MM/yyyy";
+        }
+        if (_dgv.Columns["VehiclePlate"] != null) _dgv.Columns["VehiclePlate"].HeaderText = "Biển số";
+        if (_dgv.Columns["DriverName"] != null) _dgv.Columns["DriverName"].HeaderText = "Tài xế";
+        if (_dgv.Columns["AssistantName"] != null) _dgv.Columns["AssistantName"].HeaderText = "Phụ xe";
+        if (_dgv.Columns["Price"] != null)
+        {
+            _dgv.Columns["Price"].HeaderText = "Giá vé";
+            _dgv.Columns["Price"].DefaultCellStyle.Format = "N0";
+        }
+        if (_dgv.Columns["BookedSeats"] != null) _dgv.Columns["BookedSeats"].HeaderText = "Đã đặt";
+        if (_dgv.Columns["TotalSeats"] != null) _dgv.Columns["TotalSeats"].HeaderText = "Tổng ghế";
+        if (_dgv.Columns["Status"] != null) _dgv.Columns["Status"].HeaderText = "Trạng thái";
+    }
+
+    private async Task EditSelectedAsync()
+    {
+        if (_dgv.CurrentRow?.DataBoundItem is not AdminTripDto trip)
+        {
+            UiHelper.ShowError("Chọn chuyến để sửa.", FindForm());
+            return;
+        }
+
+        using (var dlg = new formSuaChuyen(trip.TripId))
+        {
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+                await LoadAsync();
+        }
+    }
 }

@@ -5,6 +5,7 @@ using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Models;
 using FontAwesome.Sharp;
+using System.Windows.Forms.Design;
 
 namespace BusBooking.Client.Forms.Admin.Views;
 
@@ -20,12 +21,6 @@ public class formTraCuuKhachHang : Form
     private readonly DataGridView _dgvCustomers;
     private readonly DataGridView _dgvCustomerTickets;
     private readonly Label _lblDetailHeader;
-    private readonly ModernButton _btnPrev;
-    private readonly ModernButton _btnNext;
-    private readonly Label _lblPage;
-
-    private int _page = 1;
-    private int _totalPages = 1;
 
     public formTraCuuKhachHang()
     {
@@ -76,37 +71,8 @@ public class formTraCuuKhachHang : Form
             Location = new Point(410, 8),
             Size = new Size(76, 38)
         };
-
-        var pager = new DoubleBufferedPanel { Dock = DockStyle.Bottom, Height = 44, BackColor = AppTheme.CardSurface };
-        _btnPrev = new ModernButton
-        {
-            Text = "Trước",
-            Icon = IconChar.ChevronLeft,
-            IconSize = 12,
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(88, 32),
-            Location = new Point(0, 8)
-        };
-        _btnNext = new ModernButton
-        {
-            Text = "Sau",
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(76, 32),
-            Location = new Point(96, 8)
-        };
-        _lblPage = new Label
-        {
-            Text = "Trang 1/1",
-            Font = AppTheme.CaptionBoldFont,
-            ForeColor = AppTheme.TextMuted,
-            BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(186, 15)
-        };
+        _btnSearch.Click += async (_, _) => await LoadAsync();
+        searchBar.Controls.AddRange(new Control[] { _txtName, _txtEmail, _txtPhone, _btnSearch });
 
         _dgvCustomers = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgvCustomers);
@@ -117,7 +83,6 @@ public class formTraCuuKhachHang : Form
         };
 
         leftCard.Controls.Add(_dgvCustomers);
-        leftCard.Controls.Add(pager);
         leftCard.Controls.Add(searchBar);
 
         var rightCard = new RoundedCardPanel
@@ -149,9 +114,71 @@ public class formTraCuuKhachHang : Form
         split.Controls.Add(leftCard, 0, 0);
         split.Controls.Add(rightCard, 1, 0);
         Controls.Add(split);
+
+        Load += async (_, _) => await LoadAsync();
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        var queryParams = new List<string>();
 
-    private async Task LoadCustomerDetailAsync(int customerId) => await Task.CompletedTask;
+        if (!string.IsNullOrWhiteSpace(_txtName.Text))
+            queryParams.Add($"fullName={Uri.EscapeDataString(_txtName.Text.Trim())}");
+
+        if (!string.IsNullOrWhiteSpace(_txtEmail.Text))
+            queryParams.Add($"email={Uri.EscapeDataString(_txtEmail.Text.Trim())}");
+
+        if (!string.IsNullOrWhiteSpace(_txtPhone.Text))
+            queryParams.Add($"phone={Uri.EscapeDataString(_txtPhone.Text.Trim())}");
+
+        string url = "api/admin/customers";
+        if (queryParams.Count > 0) url += "?" + string.Join("&", queryParams);
+
+        var res = await ApiClient.GetAsync<PagedResult<AdminCustomerDto>>(url);
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        _dgvCustomers.DataSource = res.Data.Items;
+        if (_dgvCustomers.Columns["CustomerId"] != null) _dgvCustomers.Columns["CustomerId"].Visible = false;
+        if (_dgvCustomers.Columns["FullName"] != null) _dgvCustomers.Columns["FullName"].HeaderText = "Họ tên";
+        if (_dgvCustomers.Columns["Email"] != null) _dgvCustomers.Columns["Email"].HeaderText = "Email";
+        if (_dgvCustomers.Columns["Phone"] != null) _dgvCustomers.Columns["Phone"].HeaderText = "Số điện thoại";
+        if (_dgvCustomers.Columns["TicketCount"] != null) _dgvCustomers.Columns["TicketCount"].HeaderText = "Số vé";
+
+        if (res.Data.Items.Count > 0)
+        {
+            await LoadCustomerDetailAsync(res.Data.Items[0].CustomerId);
+        }
+        else
+        {
+            _lblDetailHeader.Text = "Không tìm thấy khách hàng.";
+            _dgvCustomerTickets.DataSource = new List<CustomerTicketSummaryDto>();
+        }
+    }
+
+    private async Task LoadCustomerDetailAsync(int customerId)
+    {
+        var res = await ApiClient.GetAsync<AdminCustomerDetailDto>($"api/admin/customers/{customerId}");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        var d = res.Data;
+        _lblDetailHeader.Text = $"Vé của: {d.FullName}  •  {d.Phone ?? d.Email}";
+        _dgvCustomerTickets.DataSource = d.Tickets;
+        if (_dgvCustomerTickets.Columns["TicketId"] != null) _dgvCustomerTickets.Columns["TicketId"].Visible = false;
+        if (_dgvCustomerTickets.Columns["TicketCode"] != null) _dgvCustomerTickets.Columns["TicketCode"].HeaderText = "Mã vé";
+        if (_dgvCustomerTickets.Columns["RouteName"] != null) _dgvCustomerTickets.Columns["RouteName"].HeaderText = "Tuyến xe";
+        if (_dgvCustomerTickets.Columns["DepartureTime"] != null)
+        {
+            _dgvCustomerTickets.Columns["DepartureTime"].HeaderText = "Khởi hành";
+            _dgvCustomerTickets.Columns["DepartureTime"].DefaultCellStyle.Format = "HH:mm dd/MM/yyyy";
+        }
+        if (_dgvCustomerTickets.Columns["Status"] != null) _dgvCustomerTickets.Columns["Status"].HeaderText = "Trạng thái";
+    }
 }

@@ -207,9 +207,18 @@ public class formTongQuan : Form
         Controls.Add(kpiRow);
     }
 
-    public async Task LoadAsync() => await Task.CompletedTask;
+    public async Task LoadAsync()
+    {
+        var res = await ApiClient.GetAsync<DashboardStatsDto>("api/admin/dashboard/stats");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
 
-    private async Task LoadUpcomingPageAsync() => await Task.CompletedTask;
-
-    private async Task LoadChartAsync(DashboardStatsDto stats) => await Task.CompletedTask;
+        var stats = res.Data;
+        _kpiRevenue.UpdateMetric(AppTheme.FormatVnd(stats.RevenueToday));
+        _kpiTickets.UpdateMetric(stats.TicketsToday.ToString("N0"));
+        _kpiTrips.UpdateMetric(stats.TripsToday.ToString("N0"));
+    }
 }

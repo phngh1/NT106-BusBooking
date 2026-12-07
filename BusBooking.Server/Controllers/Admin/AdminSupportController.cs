@@ -27,14 +27,8 @@ public class AdminSupportController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] string? title,
         [FromQuery] int? handlerId,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        if (page < 1) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
-
         var statusCounts = await _db.SupportTickets
             .AsNoTracking()
             .GroupBy(t => t.Status)
@@ -74,8 +68,6 @@ public class AdminSupportController : ControllerBase
         var items = await query
             .OrderByDescending(t => t.UpdatedAt)
             .ThenByDescending(t => t.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(t => new SupportTicketSummaryDto
             {
                 TicketId = t.Id,
@@ -93,9 +85,9 @@ public class AdminSupportController : ControllerBase
             Tickets = new PagedResult<SupportTicketSummaryDto>
             {
                 Items = items,
-                Page = page,
-                PageSize = pageSize,
-                TotalItems = totalItems
+                Page = 1,
+                PageSize = items.Count,
+                TotalItems = items.Count
             }
         };
 
