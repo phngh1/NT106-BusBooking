@@ -1,7 +1,5 @@
 -- =========================================================================================
--- ĐỀ TÀI: ỨNG DỤNG ĐẶT VÉ XE TRỰC TUYẾN (BusBooking) - MÔN NT106.R12 (NHÓM 07 - UIT)
--- FILE: BusBookingDb_Schema.sql (MS SQL Server DDL Script & Seed Data)
--- Ghi chú: Schema khớp 100% với BusBookingDbContext (Entity Framework Core)
+-- Schema CSDL
 -- =========================================================================================
 
 IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = N'BusBookingDb')
