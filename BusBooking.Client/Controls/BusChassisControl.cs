@@ -24,7 +24,8 @@ public class BusChassisControl : DoubleBufferedPanel
     public Func<TripSeatDto, bool, Task<bool>>? SeatToggleRequested { get; set; }
     public bool AllowSelectingBooked { get; set; }
     private readonly HashSet<int> _selectedSeatIds = new();
-    private readonly HashSet<int> _busySeatIds = new();
+    private readonly HashSet<int> _busySeatIds = new();// Dòng này để xử lý một danh sách lưu trữ mã ghế đã đc người khác giữ hoặc đặt
+
     public int MaxSelection { get; set; } = 1; // Mặc định 1 để Admin dùng như cũ, muốn đổi thì admin chỉ cần cài lại MaxSelection = 5 theo frm của Admin
     public event EventHandler<IReadOnlyList<TripSeatDto>>? SeatsSelectionChanged; // Thông báo khi hiển thị khi click chọn ghế
     public BusChassisControl()
@@ -47,7 +48,7 @@ public class BusChassisControl : DoubleBufferedPanel
         Controls.Add(_pnlLegend);
     }
 
-    public void BindSeats(IEnumerable<TripSeatDto> seats, string vehicleTypeName, int? selectedSeatId = null)
+    public void BindSeats(IEnumerable<TripSeatDto> seats, int? selectedSeatId = null)
     {
         _selectedSeatId = selectedSeatId;
         _seatButtons.Clear();
@@ -55,9 +56,8 @@ public class BusChassisControl : DoubleBufferedPanel
         _pnlDecksHost.Controls.Clear();
 
         var seatList = seats.OrderBy(s => s.SeatCode, StringComparer.OrdinalIgnoreCase).ToList();
-        bool isSleeper = seatList.Count >= 20
-                         || vehicleTypeName.Contains("Giường", StringComparison.OrdinalIgnoreCase)
-                         || seatList.Any(s => s.SeatCode.StartsWith("B", StringComparison.OrdinalIgnoreCase));
+        bool isTwoDecks = seatList.Count >= 20
+                           || seatList.Any(s => s.SeatCode.StartsWith("B", StringComparison.OrdinalIgnoreCase));
 
         var chassisCard = new ChassisFramePanel
         {
@@ -65,7 +65,7 @@ public class BusChassisControl : DoubleBufferedPanel
             Padding = new Padding(18, 56, 18, 18)
         };
 
-        if (isSleeper)
+        if (isTwoDecks)
         {
             var lowerSeats = seatList.Where(s => !s.SeatCode.StartsWith("B", StringComparison.OrdinalIgnoreCase)).ToList();
             var upperSeats = seatList.Where(s => s.SeatCode.StartsWith("B", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -77,10 +77,10 @@ public class BusChassisControl : DoubleBufferedPanel
                 lowerSeats = lowerSeats.Take(half).ToList();
             }
 
-            var deckLower = BuildDeckContainer("TẦNG DƯỚI", lowerSeats, isSleeper: true, width: 266);
+            var deckLower = BuildDeckContainer("TẦNG DƯỚI", lowerSeats, width: 266);
             deckLower.Location = new Point(16, 60);
 
-            var deckUpper = BuildDeckContainer("TẦNG TRÊN", upperSeats, isSleeper: true, width: 266);
+            var deckUpper = BuildDeckContainer("TẦNG TRÊN", upperSeats, width: 266);
             deckUpper.Location = new Point(deckLower.Right + 14, 60);
 
             int maxDeckH = Math.Max(deckLower.Height, deckUpper.Height);
@@ -93,8 +93,8 @@ public class BusChassisControl : DoubleBufferedPanel
         }
         else
         {
-            var singleDeck = BuildDeckContainer("KHOANG VIP", seatList, isSleeper: false, width: 320);
-            singleDeck.Location = new Point(120, 60);
+            var singleDeck = BuildDeckContainer("KHOANG GHẾ NGỒI", seatList, width: 384);
+            singleDeck.Location = new Point(88, 60);
             chassisCard.Controls.Add(singleDeck);
             chassisCard.Size = new Size(560, singleDeck.Bottom + 20);
         }
@@ -124,11 +124,11 @@ public class BusChassisControl : DoubleBufferedPanel
             btn.IsSelected = _selectedSeatIds.Contains(btn.Seat.SeatId);
     }
 
-    private RoundedCardPanel BuildDeckContainer(string title, List<TripSeatDto> seats, bool isSleeper, int width)
+    private RoundedCardPanel BuildDeckContainer(string title, List<TripSeatDto> seats, int width)
     {
-        int cols = 3;
+        int cols = width >= 360 ? 4 : 3;
         int rows = Math.Max(1, (int)Math.Ceiling(seats.Count / (double)cols));
-        int btnW = width >= 300 ? 84 : 74;
+        int btnW = width >= 360 ? 80 : (width >= 300 ? 84 : 74);
         int btnH = 54;
         // Mỗi ghế có Margin dọc 4px ở cả trên và dưới, nên chiều cao mỗi hàng
         // phải tính đủ 54px của nút + 8px margin dọc để không cắt hàng cuối.
@@ -165,7 +165,7 @@ public class BusChassisControl : DoubleBufferedPanel
 
         foreach (var seat in seats)
         {
-            var btn = new SeatButton(seat, isSleeper)
+            var btn = new SeatButton(seat)
             {
                 Size = new Size(btnW, btnH),
                 Margin = new Padding(4),
@@ -294,7 +294,7 @@ public class BusChassisControl : DoubleBufferedPanel
     }
 
     /// <summary>
-    /// Khung thân xe mô phỏng có kính chắn gió và vô lăng tài xế ở góc trên trái.
+    /// Khung thân xe mô phỏng
     /// </summary>
     private sealed class ChassisFramePanel : RoundedCardPanel
     {
@@ -311,19 +311,9 @@ public class BusChassisControl : DoubleBufferedPanel
             base.OnPaint(e);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
 
-            // Vạch ngăn buồng lái phía đầu xe
             using (var dashPen = new Pen(AppTheme.CardBorder, 1.5f) { DashStyle = DashStyle.Dash })
             {
                 e.Graphics.DrawLine(dashPen, 20, 50, Width - 20, 50);
-            }
-
-            // Vẽ vô lăng tài xế vector sắc nét ở bên trái đầu xe
-            var wheelRect = new Rectangle(24, 12, 28, 28);
-            using (var wheelPen = new Pen(AppTheme.PrimaryDark, 3f))
-            {
-                e.Graphics.DrawEllipse(wheelPen, wheelRect);
-                e.Graphics.DrawLine(wheelPen, wheelRect.Left + 4, wheelRect.Top + 14, wheelRect.Right - 4, wheelRect.Top + 14);
-                e.Graphics.DrawLine(wheelPen, wheelRect.Left + 14, wheelRect.Top + 14, wheelRect.Left + 14, wheelRect.Bottom - 3);
             }
 
             TextRenderer.DrawText(
@@ -331,13 +321,6 @@ public class BusChassisControl : DoubleBufferedPanel
                 "Khoang tài xế",
                 AppTheme.CaptionBoldFont,
                 new Point(60, 17),
-                AppTheme.TextMuted);
-
-            TextRenderer.DrawText(
-                e.Graphics,
-                "Cửa lên xe →",
-                AppTheme.CaptionFont,
-                new Point(Math.Max(180, Width - 110), 17),
                 AppTheme.TextMuted);
         }
     }
