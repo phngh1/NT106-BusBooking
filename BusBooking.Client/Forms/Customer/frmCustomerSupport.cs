@@ -178,7 +178,7 @@ public class frmCustomerSupport : Form
         // SignalR callback chay nen khong co quyen tac dong len UI nen phai dung SafeInvoke
         SignalRService.SafeInvoke(this, () =>
         {
-            if (msg.TicketId > 0 && _currentTicketId > 0 && msg.TicketId != _currentTicketId)
+            if (msg.TicketId > 0 && _currentTicketId > 0 && msg.TicketId < _currentTicketId)
             {
                 return;
             }

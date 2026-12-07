@@ -189,7 +189,7 @@ public class frmCustomerProfile : Form
                 // Gom thanh mot cuc va de cuc do vao ham truyen API
                 var req = new UpdateProfileRequest
                 {
-                    FullName = FullName, Phone = string.IsNullOrWhiteSpace(phone) ? null : phone
+                    FullName = FullName, Phone = phone
                 };
                 var res = await ApiClient.PutAsync<UpdateProfileResponseData>("api/account/profile", req);
                 if (!res.Success || res.Data == null)

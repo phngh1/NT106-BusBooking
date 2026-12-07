@@ -23,6 +23,8 @@ public class frmSeatSelection : Form
     private readonly ModernButton _btnBook;
 
     private List<TripSeatDto> _selectedSeats = new(); // Cap nhat danh sach dong
+    private bool _isLoadingSeats;
+    private bool _reloadSeatsQueued;
 
     public bool BookingSucceeded { get; private set; }
 
@@ -122,7 +124,7 @@ public class frmSeatSelection : Form
 
         _lblSelectedSeatSummary = new Label
         {
-            Text = "Vui lòng chọn 1 ghế trống trên sơ đồ bên trái",
+            Text = "Vui lòng chọn tối đa 5 ghế trống trên sơ đồ bên trái",
             Font = AppTheme.CardTitleFont,
             ForeColor = AppTheme.TextSecondary,
             BackColor = AppTheme.CardSurface,
@@ -319,29 +321,48 @@ public class frmSeatSelection : Form
 
     private async Task LoadSeatsAsync()
     {
-        var res = await ApiClient.GetAsync<TripSeatsResponseData>($"api/trips/{_trip.TripId}/seats");
-        if (!res.Success || res.Data == null)
+        if (_isLoadingSeats)
         {
-            UiHelper.ShowError(res.Message, this);
+            _reloadSeatsQueued = true;
             return;
         }
 
-        // Đồng bộ danh sách ghế đang do chính mình giữ từ Server
-        _selectedSeats = res.Data.Seats.Where(s => s.HeldByMe).ToList();
-        _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
-        _chassis.BindSeats(res.Data.Seats, res.Data.VehicleType);
-        UpdateSelectionSummary();
-
-        // Chỉ gán điểm đón/trả lần đầu để lúc SignalR làm mới ghế không bị reset lựa chọn của khách
-        if (_cbPickup.DataSource == null)
+        _isLoadingSeats = true;
+        try
         {
-            _cbPickup.DataSource = res.Data.PickupPoints;
-            _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
-            _cbPickup.ValueMember = nameof(RoutePointDto.Id);
+            do
+            {
+                _reloadSeatsQueued = false;
+                var res = await ApiClient.GetAsync<TripSeatsResponseData>($"api/trips/{_trip.TripId}/seats");
+                if (!res.Success || res.Data == null)
+                {
+                    UiHelper.ShowError(res.Message, this);
+                    return;
+                }
 
-            _cbDropoff.DataSource = res.Data.DropoffPoints;
-            _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
-            _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+                // Đồng bộ danh sách ghế đang do chính mình giữ từ Server
+                _selectedSeats = res.Data.Seats.Where(s => s.HeldByMe).ToList();
+                _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
+                _chassis.BindSeats(res.Data.Seats, res.Data.VehicleType);
+                UpdateSelectionSummary();
+
+                // Chỉ gán điểm đón/trả lần đầu để lúc SignalR làm mới ghế không bị reset lựa chọn của khách
+                if (_cbPickup.DataSource == null)
+                {
+                    _cbPickup.DataSource = res.Data.PickupPoints;
+                    _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
+                    _cbPickup.ValueMember = nameof(RoutePointDto.Id);
+
+                    _cbDropoff.DataSource = res.Data.DropoffPoints;
+                    _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
+                    _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+                }
+            }
+            while (_reloadSeatsQueued && !IsDisposed);
+        }
+        finally
+        {
+            _isLoadingSeats = false;
         }
     }
     private void UpdateSelectionSummary()
