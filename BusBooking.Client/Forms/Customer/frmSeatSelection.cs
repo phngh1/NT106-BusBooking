@@ -343,7 +343,7 @@ public class frmSeatSelection : Form
                 // Đồng bộ danh sách ghế đang do chính mình giữ từ Server
                 _selectedSeats = res.Data.Seats.Where(s => s.HeldByMe).ToList();
                 _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
-                _chassis.BindSeats(res.Data.Seats, res.Data.VehicleType);
+                _chassis.BindSeats(res.Data.Seats);
                 UpdateSelectionSummary();
 
                 // Chỉ gán điểm đón/trả lần đầu để lúc SignalR làm mới ghế không bị reset lựa chọn của khách

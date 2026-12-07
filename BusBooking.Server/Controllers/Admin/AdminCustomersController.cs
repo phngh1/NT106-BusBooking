@@ -10,7 +10,7 @@ namespace BusBooking.Server.Controllers.Admin;
 
 [ApiController]
 [Route("api/admin/customers")]
-[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support}")]
+[Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support},{UserRoles.Staff}")]
 public class AdminCustomersController : ControllerBase
 {
     private readonly BusBookingDbContext _db;
