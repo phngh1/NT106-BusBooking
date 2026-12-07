@@ -227,6 +227,10 @@ public class frmMainAdmin : Form
                 ShowPage(_vehiclesForm, "Quản lý xe & lịch bảo trì");
                 await _vehiclesForm.LoadAsync();
             });
+        }
+
+        if (role == UserRoles.Admin || role == UserRoles.Staff || role == UserRoles.Support)
+        {
             navSeats = AddMenuItem("Sơ đồ ghế", IconChar.Chair, async () =>
             {
                 ShowPage(_seatsForm, "Quản lý sơ đồ ghế & bán vé nhanh");
