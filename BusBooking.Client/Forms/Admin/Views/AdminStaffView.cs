@@ -4,6 +4,7 @@ using BusBooking.Client.Helpers;
 using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
+using BusBooking.Shared.Enums;
 using FontAwesome.Sharp;
 using System.Windows.Forms.Design;
 
@@ -148,6 +149,7 @@ public class formQuanLyTruyCap : Form
 
         _dgvAccounts = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgvAccounts, "Status");
+        _dgvAccounts.SelectionChanged += (_, _) => UpdateActionButtons();
 
         accCard.Controls.Add(_dgvAccounts);
         accCard.Controls.Add(accHeader);
@@ -202,6 +204,7 @@ public class formQuanLyTruyCap : Form
         if (_dgvAccounts.Columns["Email"] != null) _dgvAccounts.Columns["Email"].HeaderText = "Email";
         if (_dgvAccounts.Columns["Role"] != null) _dgvAccounts.Columns["Role"].HeaderText = "Vai trò";
         if (_dgvAccounts.Columns["Status"] != null) _dgvAccounts.Columns["Status"].HeaderText = "Trạng thái";
+        UpdateActionButtons();
 
         _dgvPermissions.DataSource = res.Data.Permissions.Select(p => new
         {
@@ -218,6 +221,20 @@ public class formQuanLyTruyCap : Form
             _dgvPermissions.Columns["ChucNangDuocPhep"].HeaderText = "Quyền";
             _dgvPermissions.Columns["ChucNangDuocPhep"].FillWeight = 72;
         }
+    }
+
+    private void UpdateActionButtons()
+    {
+        if (_dgvAccounts.CurrentRow?.DataBoundItem is not StaffAccountDto acc)
+        {
+            _btnUnlock.Enabled = false;
+            _btnLock.Enabled = false;
+            return;
+        }
+
+        bool isLocked = string.Equals(acc.Status, AccountStatuses.Locked, StringComparison.OrdinalIgnoreCase);
+        _btnUnlock.Enabled = isLocked;
+        _btnLock.Enabled = !isLocked;
     }
 
     private async Task LockSelectedAsync()
