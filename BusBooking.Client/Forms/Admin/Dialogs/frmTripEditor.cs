@@ -131,9 +131,109 @@ public class frmTripEditor : Form
         Load += async (_, _) => await LoadOptionsAndDetailAsync();
     }
 
-    private async Task LoadOptionsAndDetailAsync() => await Task.CompletedTask;
+    private async Task LoadOptionsAndDetailAsync()
+    {
+        var optRes = await ApiClient.GetAsync<TripFormOptionsDto>("api/admin/trips/form-options");
+        if (!optRes.Success || optRes.Data == null)
+        {
+            UiHelper.ShowError(optRes.Message, this);
+            return;
+        }
 
-    private async Task SaveAsync() => await Task.CompletedTask;
+        _cbRoute.DisplayMember = nameof(OptionItemDto.Name);
+        _cbRoute.ValueMember = nameof(OptionItemDto.Id);
+        _cbRoute.DataSource = optRes.Data.Routes;
+
+        _cbVehicle.DisplayMember = nameof(VehicleOptionDto.LicensePlate);
+        _cbVehicle.ValueMember = nameof(VehicleOptionDto.Id);
+        _cbVehicle.DataSource = optRes.Data.Vehicles;
+
+        _cbDriver.DisplayMember = nameof(StaffOptionDto.FullName);
+        _cbDriver.ValueMember = nameof(StaffOptionDto.Id);
+        _cbDriver.DataSource = optRes.Data.Drivers;
+
+        var assistants = new List<StaffOptionDto> { new() { Id = 0, FullName = "-- Không chọn --" } };
+        assistants.AddRange(optRes.Data.Assistants);
+        _cbAssistant.DisplayMember = nameof(StaffOptionDto.FullName);
+        _cbAssistant.ValueMember = nameof(StaffOptionDto.Id);
+        _cbAssistant.DataSource = assistants;
+
+        if (_tripId.HasValue)
+        {
+            var detailRes = await ApiClient.GetAsync<AdminTripDetailDto>($"api/admin/trips/{_tripId.Value}");
+            if (!detailRes.Success || detailRes.Data == null)
+            {
+                UiHelper.ShowError(detailRes.Message, this);
+                return;
+            }
+
+            var d = detailRes.Data;
+            _cbRoute.SelectedValue = d.RouteId;
+            _cbVehicle.SelectedValue = d.VehicleId;
+            _cbDriver.SelectedValue = d.DriverId;
+            _cbAssistant.SelectedValue = d.AssistantId ?? 0;
+            _dtpDeparture.Value = d.DepartureTime;
+            _txtPrice.Text = ((long)d.Price).ToString();
+            _txtSurcharge.Text = ((long)d.Surcharge).ToString();
+            _cbStatus.SelectedItem = d.Status;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_cbRoute.SelectedValue is not int routeId ||
+            _cbVehicle.SelectedValue is not int vehicleId ||
+            _cbDriver.SelectedValue is not int driverId)
+        {
+            UiHelper.ShowError("Vui lòng chọn đầy đủ Tuyến, Xe và Tài xế.", this);
+            return;
+        }
+
+        if (!decimal.TryParse(_txtPrice.Text.Trim(), out decimal price) || price <= 0 ||
+            !decimal.TryParse(_txtSurcharge.Text.Trim(), out decimal surcharge) || surcharge < 0)
+        {
+            UiHelper.ShowError("Giá vé hoặc phụ thu không hợp lệ.", this);
+            return;
+        }
+
+        int? assistantId = (_cbAssistant.SelectedValue is int a && a > 0) ? a : null;
+
+        await UiHelper.RunButtonActionAsync(_btnSave, "Đang lưu...", async () =>
+        {
+            if (_tripId.HasValue)
+            {
+                var res = await ApiClient.PutAsync<object>($"api/admin/trips/{_tripId.Value}", new UpdateTripRequest
+                {
+                    RouteId = routeId,
+                    VehicleId = vehicleId,
+                    DriverId = driverId,
+                    AssistantId = assistantId,
+                    DepartureTime = _dtpDeparture.Value,
+                    Price = price,
+                    Surcharge = surcharge,
+                    Status = _cbStatus.SelectedItem?.ToString() ?? TripStatuses.Upcoming
+                });
+                if (!res.Success) { UiHelper.ShowError(res.Message, this); return; }
+            }
+            else
+            {
+                var res = await ApiClient.PostAsync<CreateTripResponseData>("api/admin/trips", new CreateTripRequest
+                {
+                    RouteId = routeId,
+                    VehicleId = vehicleId,
+                    DriverId = driverId,
+                    AssistantId = assistantId,
+                    DepartureTime = _dtpDeparture.Value,
+                    Price = price,
+                    Surcharge = surcharge
+                });
+                if (!res.Success) { UiHelper.ShowError(res.Message, this); return; }
+            }
+
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
+    }
 }
 
 public class formThemChuyen : frmTripEditor

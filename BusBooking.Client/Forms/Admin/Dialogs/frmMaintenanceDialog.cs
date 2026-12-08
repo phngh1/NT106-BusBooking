@@ -102,7 +102,56 @@ public class formBaoTri : Form
         Load += async (_, _) => await LoadVehiclesAsync();
     }
 
-    private async Task LoadVehiclesAsync() => await Task.CompletedTask;
+    private async Task LoadVehiclesAsync()
+    {
+        var res = await ApiClient.GetAsync<PagedResult<AdminVehicleDto>>("api/admin/vehicles?page=1&pageSize=100");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
 
-    private async Task SaveAsync() => await Task.CompletedTask;
+        _cbVehicle.DisplayMember = nameof(AdminVehicleDto.LicensePlate);
+        _cbVehicle.ValueMember = nameof(AdminVehicleDto.VehicleId);
+        _cbVehicle.DataSource = res.Data.Items;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_cbVehicle.SelectedValue is not int vehicleId)
+        {
+            UiHelper.ShowError("Vui lòng chọn xe cần bảo trì.", this);
+            return;
+        }
+
+        if (_dtpEnd.Value.Date < _dtpStart.Value.Date)
+        {
+            UiHelper.ShowError("Ngày kết thúc không được nhỏ hơn ngày bắt đầu.", this);
+            return;
+        }
+
+        await UiHelper.RunButtonActionAsync(_btnSave, "Đang lưu...", async () =>
+        {
+            var res = await ApiClient.PostAsync<object>("api/admin/maintenance", new CreateMaintenanceRequest
+            {
+                VehicleId = vehicleId,
+                StartDate = _dtpStart.Value.ToString("yyyy-MM-dd"),
+                EndDate = _dtpEnd.Value.ToString("yyyy-MM-dd"),
+                Note = string.IsNullOrWhiteSpace(_txtNote.Text) ? null : _txtNote.Text.Trim()
+            });
+
+            if (!res.Success)
+            {
+                UiHelper.ShowError(res.Message, this);
+                return;
+            }
+
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
+    }
+}
+
+public class frmMaintenanceDialog : formBaoTri
+{
 }
