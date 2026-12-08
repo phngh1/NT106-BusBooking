@@ -150,12 +150,121 @@ public class formDatVeMoi : Form
         Load += async (_, _) => await LoadTripsAsync();
     }
 
-    private async Task LoadTripsAsync() => await Task.CompletedTask;
+    private async Task LoadTripsAsync()
+    {
+        var res = await ApiClient.GetAsync<PagedResult<AdminTripDto>>(
+            $"api/admin/trips?status={Uri.EscapeDataString(TripStatuses.Upcoming)}&page=1&pageSize=100");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
 
-    private async Task LoadTripSeatsAsync(int tripId) => await Task.CompletedTask;
+        var items = res.Data.Items
+            .Select(t => new TripSelectItem(t.TripId, $"{t.TripCode} | {t.RouteName} ({t.DepartureTime:HH:mm dd/MM})"))
+            .ToList();
 
-    private async Task CreateTicketAsync() => await Task.CompletedTask;
+        _suppressTripEvent = true;
+        _cbTrip.DisplayMember = nameof(TripSelectItem.Display);
+        _cbTrip.ValueMember = nameof(TripSelectItem.TripId);
+        _cbTrip.DataSource = items;
+        if (_presetTripId.HasValue)
+        {
+            _cbTrip.SelectedValue = _presetTripId.Value;
+        }
+        _suppressTripEvent = false;
+
+        if (_cbTrip.SelectedItem is TripSelectItem selected)
+            await LoadTripSeatsAsync(selected.TripId);
+    }
+
+    private async Task LoadTripSeatsAsync(int tripId)
+    {
+        var res = await ApiClient.GetAsync<AdminTripSeatsResponseData>($"api/admin/trips/{tripId}/seats");
+        if (!res.Success || res.Data == null)
+            return;
+
+        _chassis.BindSeats(res.Data.Seats, _presetSeatId);
+
+        var availableSeats = res.Data.Seats
+            .Where(s => s.Status == SeatStatuses.Available)
+            .Select(s => new SeatSelectItem(s.SeatId, $"{s.SeatCode} ({AppTheme.FormatVnd(s.Price)})"))
+            .ToList();
+
+        _suppressSeatEvent = true;
+        _cbSeat.DisplayMember = nameof(SeatSelectItem.Display);
+        _cbSeat.ValueMember = nameof(SeatSelectItem.SeatId);
+        _cbSeat.DataSource = availableSeats;
+
+        if (_presetSeatId.HasValue && availableSeats.Any(s => s.SeatId == _presetSeatId.Value))
+        {
+            _cbSeat.SelectedValue = _presetSeatId.Value;
+            _chassis.SetSelectedSeat(_presetSeatId.Value);
+        }
+        else if (availableSeats.Count > 0)
+        {
+            _chassis.SetSelectedSeat(availableSeats[0].SeatId);
+        }
+        _suppressSeatEvent = false;
+
+        _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
+        _cbPickup.ValueMember = nameof(RoutePointDto.Id);
+        _cbPickup.DataSource = res.Data.PickupPoints;
+
+        _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
+        _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+        _cbDropoff.DataSource = res.Data.DropoffPoints;
+    }
+
+    private async Task CreateTicketAsync()
+    {
+        if (_cbTrip.SelectedItem is not TripSelectItem trip ||
+            _cbSeat.SelectedItem is not SeatSelectItem seat ||
+            _cbPickup.SelectedItem is not RoutePointDto pickup ||
+            _cbDropoff.SelectedItem is not RoutePointDto dropoff)
+        {
+            UiHelper.ShowError("Vui lòng chọn đầy đủ chuyến xe, ghế trống và điểm đón/trả.", this);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_txtName.Text) || string.IsNullOrWhiteSpace(_txtPhone.Text))
+        {
+            UiHelper.ShowError("Vui lòng nhập họ tên và số điện thoại hành khách.", this);
+            return;
+        }
+
+        await UiHelper.RunButtonActionAsync(_btnCreate, "Đang tạo vé...", async () =>
+        {
+            var res = await ApiClient.PostAsync<CreateTicketResponseData>("api/admin/tickets", new CounterBookingRequest
+            {
+                TripId = trip.TripId,
+                SeatId = seat.SeatId,
+                PassengerName = _txtName.Text.Trim(),
+                PassengerPhone = _txtPhone.Text.Trim(),
+                PassengerEmail = string.IsNullOrWhiteSpace(_txtEmail.Text) ? null : _txtEmail.Text.Trim(),
+                PickupPointId = pickup.Id,
+                DropoffPointId = dropoff.Id
+            });
+
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                await LoadTripSeatsAsync(trip.TripId);
+                return;
+            }
+
+            var ticketCode = res.Data.Tickets.FirstOrDefault()?.TicketCode ?? res.Data.OrderCode;
+            UiHelper.ShowInfo($"Xuất vé tại quầy thành công!\r\nMã vé: {ticketCode}", this);
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
+    }
 
     private sealed record TripSelectItem(int TripId, string Display);
     private sealed record SeatSelectItem(int SeatId, string Display);
+}
+
+public class frmCounterBooking : formDatVeMoi
+{
+    public frmCounterBooking(int? presetTripId = null, int? presetSeatId = null) : base(presetTripId, presetSeatId) { }
 }
