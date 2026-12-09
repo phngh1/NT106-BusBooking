@@ -8,7 +8,7 @@
 ![Backend](https://img.shields.io/badge/Backend-ASP.NET%20Core%20Web%20API%20%7C%20.NET%208-512BD4?logo=dotnet&logoColor=white)
 ![Client](https://img.shields.io/badge/Client-WinForms%20%7C%20.NET%208-0078D6?logo=windows&logoColor=white)
 ![Database](https://img.shields.io/badge/Database-MS%20SQL%20Server-CC2927?logo=microsoftsqlserver&logoColor=white)
-![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange)
+![Status](https://img.shields.io/badge/Status-Completed-Green)
 
 [Tiếng Việt](README.md) | [English](README_en.md)
 
