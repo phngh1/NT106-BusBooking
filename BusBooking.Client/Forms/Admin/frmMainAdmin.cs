@@ -295,7 +295,11 @@ public class frmMainAdmin : Form
 
         SetActiveMenu(navDashboard);
         ShowPage(_dashboardForm, "Tổng quan hệ thống");
-        Load += async (_, _) => await _dashboardForm.LoadAsync();
+        Load += async (_, _) =>
+        {
+            await SignalRService.Instance.StartAsync();
+            await _dashboardForm.LoadAsync();
+        };
     }
 
     private static TForm PrepareChildForm<TForm>(TForm form) where TForm : Form

@@ -230,9 +230,80 @@ public class frmRouteEditor : Form
         return list;
     }
 
-    private async Task LoadDetailAsync() => await Task.CompletedTask;
+    private async Task LoadDetailAsync()
+    {
+        var res = await ApiClient.GetAsync<RouteDetailDto>($"api/admin/routes/{_routeId!.Value}");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
 
-    private async Task SaveAsync() => await Task.CompletedTask;
+        var d = res.Data;
+        _txtOrigin.Text = d.Origin;
+        _txtDestination.Text = d.Destination;
+        _txtDistance.Text = d.DistanceKm?.ToString("0.##") ?? string.Empty;
+        _txtDuration.Text = d.DurationMinutes?.ToString() ?? string.Empty;
+        _cbStatus.SelectedItem = d.Status;
+
+        _flowPickups.Controls.Clear();
+        foreach (var p in d.PickupPoints) AddPointRow(_flowPickups, p.Id, p.Name, p.Address);
+        if (_flowPickups.Controls.Count == 0) AddPointRow(_flowPickups, null, string.Empty, string.Empty);
+
+        _flowDropoffs.Controls.Clear();
+        foreach (var p in d.DropoffPoints) AddPointRow(_flowDropoffs, p.Id, p.Name, p.Address);
+        if (_flowDropoffs.Controls.Count == 0) AddPointRow(_flowDropoffs, null, string.Empty, string.Empty);
+    }
+
+    private async Task SaveAsync()
+    {
+        var pickups = CollectPoints(_flowPickups);
+        var dropoffs = CollectPoints(_flowDropoffs);
+
+        if (string.IsNullOrWhiteSpace(_txtOrigin.Text) || string.IsNullOrWhiteSpace(_txtDestination.Text) ||
+            pickups.Count == 0 || dropoffs.Count == 0)
+        {
+            UiHelper.ShowError("Vui lòng nhập Điểm đi, Điểm đến và ít nhất 1 điểm đón, 1 điểm trả.", this);
+            return;
+        }
+
+        decimal? dist = decimal.TryParse(_txtDistance.Text.Trim(), out decimal dVal) ? dVal : null;
+        int? dur = int.TryParse(_txtDuration.Text.Trim(), out int mVal) ? mVal : null;
+
+        await UiHelper.RunButtonActionAsync(_btnSave, "Đang lưu...", async () =>
+        {
+            if (_routeId.HasValue)
+            {
+                var res = await ApiClient.PutAsync<object>($"api/admin/routes/{_routeId.Value}", new UpdateRouteRequest
+                {
+                    Origin = _txtOrigin.Text.Trim(),
+                    Destination = _txtDestination.Text.Trim(),
+                    DistanceKm = dist,
+                    DurationMinutes = dur,
+                    Status = _cbStatus.SelectedItem?.ToString() ?? RouteStatuses.Active,
+                    PickupPoints = pickups,
+                    DropoffPoints = dropoffs
+                });
+                if (!res.Success) { UiHelper.ShowError(res.Message, this); return; }
+            }
+            else
+            {
+                var res = await ApiClient.PostAsync<CreateRouteResponseData>("api/admin/routes", new CreateRouteRequest
+                {
+                    Origin = _txtOrigin.Text.Trim(),
+                    Destination = _txtDestination.Text.Trim(),
+                    DistanceKm = dist,
+                    DurationMinutes = dur,
+                    PickupPoints = pickups,
+                    DropoffPoints = dropoffs
+                });
+                if (!res.Success) { UiHelper.ShowError(res.Message, this); return; }
+            }
+
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
+    }
 }
 
 public class formThemTuyen : frmRouteEditor

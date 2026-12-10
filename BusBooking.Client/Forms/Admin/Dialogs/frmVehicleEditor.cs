@@ -99,9 +99,68 @@ public class frmVehicleEditor : Form
         Load += async (_, _) => await LoadDataAsync();
     }
 
-    private async Task LoadDataAsync() => await Task.CompletedTask;
+    private async Task LoadDataAsync()
+    {
+        var typeRes = await ApiClient.GetAsync<List<VehicleTypeDto>>("api/admin/vehicle-types");
+        if (!typeRes.Success || typeRes.Data == null)
+        {
+            UiHelper.ShowError(typeRes.Message, this);
+            return;
+        }
 
-    private async Task SaveAsync() => await Task.CompletedTask;
+        _cbType.DisplayMember = nameof(VehicleTypeDto.Name);
+        _cbType.ValueMember = nameof(VehicleTypeDto.Id);
+        _cbType.DataSource = typeRes.Data;
+
+        if (_vehicleId.HasValue)
+        {
+            var detailRes = await ApiClient.GetAsync<AdminVehicleDto>($"api/admin/vehicles/{_vehicleId.Value}");
+            if (!detailRes.Success || detailRes.Data == null)
+            {
+                UiHelper.ShowError(detailRes.Message, this);
+                return;
+            }
+
+            _txtPlate.Text = detailRes.Data.LicensePlate;
+            _cbType.SelectedValue = detailRes.Data.VehicleTypeId;
+            _cbStatus.SelectedItem = detailRes.Data.Status;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_txtPlate.Text) || _cbType.SelectedValue is not int typeId)
+        {
+            UiHelper.ShowError("Vui lòng nhập biển số và chọn loại xe.", this);
+            return;
+        }
+
+        await UiHelper.RunButtonActionAsync(_btnSave, "Đang lưu...", async () =>
+        {
+            if (_vehicleId.HasValue)
+            {
+                var res = await ApiClient.PutAsync<object>($"api/admin/vehicles/{_vehicleId.Value}", new UpdateVehicleRequest
+                {
+                    LicensePlate = _txtPlate.Text.Trim(),
+                    VehicleTypeId = typeId,
+                    Status = _cbStatus.SelectedItem?.ToString()
+                });
+                if (!res.Success) { UiHelper.ShowError(res.Message, this); return; }
+            }
+            else
+            {
+                var res = await ApiClient.PostAsync<object>("api/admin/vehicles", new CreateVehicleRequest
+                {
+                    LicensePlate = _txtPlate.Text.Trim(),
+                    VehicleTypeId = typeId
+                });
+                if (!res.Success) { UiHelper.ShowError(res.Message, this); return; }
+            }
+
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
+    }
 }
 
 public class formThemXe : frmVehicleEditor

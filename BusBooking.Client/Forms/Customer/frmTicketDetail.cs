@@ -109,7 +109,7 @@ public class frmTicketDetail : Form
         AddInfo("Hành khách", $"{detail.Passenger.Name} ({detail.Passenger.Phone})");
         AddInfo("Điểm đón", detail.PickupPoint);
         AddInfo("Điểm trả", detail.DropoffPoint);
-        AddInfo("Tổng tiền & Thanh toán", $"{AppTheme.FormatVnd(detail.TotalAmount)} ({detail.PaymentMethod})", AppTheme.Accent);
+        AddInfo("Tổng tiền & Thanh toán", $"{AppTheme.FormatVnd(detail.TotalAmount)}", AppTheme.Accent);
 
         _btnSimulatePaid = new ModernButton
         {

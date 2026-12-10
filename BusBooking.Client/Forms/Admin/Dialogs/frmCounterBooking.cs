@@ -19,7 +19,8 @@ public class formDatVeMoi : Form
 
     private readonly BusChassisControl _chassis;
     private readonly ComboBox _cbTrip;
-    private readonly ComboBox _cbSeat;
+    private readonly Label _lblSeats;
+    private readonly Label _lblTotal;
     private readonly ComboBox _cbPickup;
     private readonly ComboBox _cbDropoff;
     private readonly ModernTextBox _txtName;
@@ -27,7 +28,9 @@ public class formDatVeMoi : Form
     private readonly ModernTextBox _txtEmail;
     private readonly ModernButton _btnCreate;
     private bool _suppressTripEvent;
-    private bool _suppressSeatEvent;
+    private List<TripSeatDto> _selectedSeats = new(); // Các ghế mình đang giữ
+    private int _tripId;       // Chuyến đang xem
+    private int _loadVersion;  // Bỏ qua kết quả tải cũ khi có lần tải mới hơn
 
     public formDatVeMoi(int? presetTripId = null, int? presetSeatId = null)
     {
@@ -69,23 +72,22 @@ public class formDatVeMoi : Form
         _cbTrip.SelectedIndexChanged += async (_, _) =>
         {
             if (!_suppressTripEvent && _cbTrip.SelectedItem is TripSelectItem item)
-                await LoadTripSeatsAsync(item.TripId);
+                await ChangeTripAsync(item.TripId);
         };
         rightCard.Controls.Add(_cbTrip);
 
         y += 62;
-        rightCard.Controls.Add(UiHelper.CreateFieldLabel("GHẾ ĐANG CHỌN (HOẶC NHẤN TRÊN SƠ ĐỒ)", 20, y));
-        _cbSeat = UiHelper.CreateStyledComboBox(20, y + 20, 336);
-        _cbSeat.SelectedIndexChanged += (_, _) =>
+        rightCard.Controls.Add(UiHelper.CreateFieldLabel("GHẾ ĐANG CHỌN (NHẤN TRÊN SƠ ĐỒ)", 20, y));
+        _lblSeats = new Label
         {
-            if (!_suppressSeatEvent && _cbSeat.SelectedItem is SeatSelectItem item)
-            {
-                _suppressSeatEvent = true;
-                _chassis.SetSelectedSeat(item.SeatId);
-                _suppressSeatEvent = false;
-            }
+            Font = AppTheme.BodyFont,
+            ForeColor = AppTheme.PrimaryDark,
+            BackColor = AppTheme.CardSurface,
+            Location = new Point(20, y + 20),
+            Size = new Size(336, 28),
+            AutoEllipsis = true
         };
-        rightCard.Controls.Add(_cbSeat);
+        rightCard.Controls.Add(_lblSeats);
 
         y += 62;
         rightCard.Controls.Add(UiHelper.CreateFieldLabel("ĐIỂM ĐÓN", 20, y));
@@ -112,13 +114,35 @@ public class formDatVeMoi : Form
         _txtEmail = new ModernTextBox { Location = new Point(20, y + 20), Size = new Size(336, 38), Icon = IconChar.IdCard };
         rightCard.Controls.Add(_txtEmail);
 
+        rightCard.Controls.Add(new Label
+        {
+            Text = "Tổng thanh toán:",
+            Font = AppTheme.CardTitleFont,
+            ForeColor = AppTheme.TextPrimary,
+            BackColor = AppTheme.CardSurface,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Location = new Point(20, y + 66),
+            Size = new Size(150, 30)
+        });
+        _lblTotal = new Label
+        {
+            Font = AppTheme.SectionFont,
+            ForeColor = AppTheme.Accent,
+            BackColor = AppTheme.CardSurface,
+            TextAlign = ContentAlignment.MiddleRight,
+            Location = new Point(170, y + 66),
+            Size = new Size(186, 30)
+        };
+        rightCard.Controls.Add(_lblTotal);
+        UpdateSeatSummary();
+
         _btnCreate = new ModernButton
         {
             Text = "Xuất vé tại quầy (Tiền mặt)",
             Icon = IconChar.TicketAlt,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Location = new Point(20, y + 76),
+            Location = new Point(20, y + 104),
             Size = new Size(336, 44)
         };
         _btnCreate.Click += async (_, _) => await CreateTicketAsync();
@@ -132,30 +156,212 @@ public class formDatVeMoi : Form
             BorderColor = AppTheme.CardBorder,
             Padding = new Padding(12)
         };
-        _chassis = new BusChassisControl { Dock = DockStyle.Fill };
-        _chassis.SeatSelected += (_, seat) =>
+        _chassis = new BusChassisControl
         {
-            if (_suppressSeatEvent) return;
-            _suppressSeatEvent = true;
-            _cbSeat.SelectedValue = seat.SeatId;
-            _suppressSeatEvent = false;
+            Dock = DockStyle.Fill,
+            MaxSelection = int.MaxValue // Nhân viên bán tại quầy không giới hạn số vé
         };
+        _chassis.SeatsSelectionChanged += (_, seats) =>
+        {
+            _selectedSeats = seats.ToList();
+            UpdateSeatSummary();
+        };
+        // Bấm ghế thì giữ / nhả ghế trên server trước, thành công mới đổi màu
+        _chassis.SeatToggleRequested = ToggleSeatHoldAsync;
         leftCard.Controls.Add(_chassis);
 
         var spacer = new Panel { Dock = DockStyle.Right, Width = 14, BackColor = AppTheme.CanvasBg };
         Controls.Add(leftCard);
         Controls.Add(spacer);
         Controls.Add(rightCard);
+        SignalRService.Instance.SeatsChanged += OnSeatsChanged;
+        FormClosed += (_, _) =>
+        {
+            SignalRService.Instance.SeatsChanged -= OnSeatsChanged;
+            _ = LeaveAndReleaseAsync(_tripId); // Ghế đã xuất vé không bị nhả vì đã là Booked
+        };
 
         Load += async (_, _) => await LoadTripsAsync();
     }
 
-    private async Task LoadTripsAsync() => await Task.CompletedTask;
+    private async Task LoadTripsAsync()
+    {
+        var res = await ApiClient.GetAsync<PagedResult<AdminTripDto>>(
+            $"api/admin/trips?status={Uri.EscapeDataString(TripStatuses.Upcoming)}&page=1&pageSize=100");
+        if (!res.Success || res.Data == null)
+        {
+            UiHelper.ShowError(res.Message, this);
+            return;
+        }
 
-    private async Task LoadTripSeatsAsync(int tripId) => await Task.CompletedTask;
+        var items = res.Data.Items
+            .Select(t => new TripSelectItem(t.TripId, $"{t.TripCode} | {t.RouteName} ({t.DepartureTime:HH:mm dd/MM})"))
+            .ToList();
 
-    private async Task CreateTicketAsync() => await Task.CompletedTask;
+        _suppressTripEvent = true;
+        _cbTrip.DisplayMember = nameof(TripSelectItem.Display);
+        _cbTrip.ValueMember = nameof(TripSelectItem.TripId);
+        _cbTrip.DataSource = items;
+        if (_presetTripId.HasValue)
+        {
+            _cbTrip.SelectedValue = _presetTripId.Value;
+        }
+        _suppressTripEvent = false;
+
+        if (_cbTrip.SelectedItem is TripSelectItem selected)
+            await ChangeTripAsync(selected.TripId);
+    }
+
+    private async Task ChangeTripAsync(int tripId)
+    {
+        if (_tripId != 0 && _tripId != tripId)
+            await LeaveAndReleaseAsync(_tripId);
+
+        _tripId = tripId;
+        _selectedSeats.Clear();
+        UpdateSeatSummary();
+        _cbPickup.DataSource = null;
+        _cbDropoff.DataSource = null;
+
+        await SignalRService.Instance.JoinTripAsync(tripId);
+        await ReloadSeatsAsync();
+
+        // Mở từ "Sơ đồ ghế": giữ luôn ghế đã bấm bên đó
+        if (tripId == _presetTripId && _presetSeatId is int seatId && _selectedSeats.Count == 0)
+        {
+            var hold = await ApiClient.PostAsync<SeatHoldResponseData>($"api/admin/tickets/holds/{tripId}/seats/{seatId}");
+            if (!hold.Success)
+                UiHelper.ShowError(hold.Message, this);
+            await ReloadSeatsAsync();
+        }
+    }
+
+    private async Task ReloadSeatsAsync()
+    {
+        int tripId = _tripId;
+        int version = ++_loadVersion;
+        var res = await ApiClient.GetAsync<AdminTripSeatsResponseData>($"api/admin/trips/{tripId}/seats");
+        if (IsDisposed || version != _loadVersion || !res.Success || res.Data == null)
+            return;
+
+        // Ghế đang chọn lấy theo server (HeldByMe), phải gán trước khi vẽ lại sơ đồ
+        _selectedSeats = res.Data.Seats.Where(s => s.HeldByMe).ToList();
+        _chassis.SetSelectedSeats(_selectedSeats.Select(s => s.SeatId));
+        _chassis.BindSeats(res.Data.Seats);
+        UpdateSeatSummary();
+
+        // Chỉ gán điểm đón/trả lần đầu của chuyến, để làm mới ghế không reset lựa chọn
+        if (_cbPickup.DataSource == null)
+        {
+            _cbPickup.DisplayMember = nameof(RoutePointDto.Name);
+            _cbPickup.ValueMember = nameof(RoutePointDto.Id);
+            _cbPickup.DataSource = res.Data.PickupPoints;
+
+            _cbDropoff.DisplayMember = nameof(RoutePointDto.Name);
+            _cbDropoff.ValueMember = nameof(RoutePointDto.Id);
+            _cbDropoff.DataSource = res.Data.DropoffPoints;
+        }
+    }
+
+    private async Task<bool> ToggleSeatHoldAsync(TripSeatDto seat, bool isSelecting)
+    {
+        string url = $"api/admin/tickets/holds/{_tripId}/seats/{seat.SeatId}";
+
+        if (isSelecting)
+        {
+            var res = await ApiClient.PostAsync<SeatHoldResponseData>(url);
+            if (res.Success) return true;
+
+            UiHelper.ShowError(res.Message, this);
+            await ReloadSeatsAsync(); // người khác vừa giữ mất ghế
+            return false;
+        }
+
+        var release = await ApiClient.DeleteAsync<int>(url);
+        if (!release.Success)
+            UiHelper.ShowError(release.Message, this);
+        return release.Success;
+    }
+
+    private async Task LeaveAndReleaseAsync(int tripId)
+    {
+        if (tripId <= 0) return;
+        try
+        {
+            await ApiClient.DeleteAsync<int>($"api/admin/tickets/holds/{tripId}");
+            await SignalRService.Instance.LeaveTripAsync(tripId);
+        }
+        catch
+        {
+            // Lỗi mạng khi đóng hộp: ghế tự nhả khi hết thời gian giữ
+        }
+    }
+
+    private void UpdateSeatSummary()
+    {
+        _lblSeats.Text = _selectedSeats.Count == 0
+            ? "Chưa chọn ghế"
+            : string.Join(", ", _selectedSeats.Select(s => s.SeatCode));
+        _lblTotal.Text = AppTheme.FormatVnd(_selectedSeats.Sum(s => s.Price));
+    }
+
+    private void OnSeatsChanged(int tripId)
+    {
+        SignalRService.SafeInvoke(this, () =>
+        {
+            if (tripId == _tripId)
+                _ = ReloadSeatsAsync();
+        });
+    }
+
+    private async Task CreateTicketAsync()
+    {
+        if (_cbTrip.SelectedItem is not TripSelectItem trip ||
+            _selectedSeats.Count == 0 ||
+            _cbPickup.SelectedItem is not RoutePointDto pickup ||
+            _cbDropoff.SelectedItem is not RoutePointDto dropoff)
+        {
+            UiHelper.ShowError("Vui lòng chọn đầy đủ chuyến xe, ghế trống và điểm đón/trả.", this);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_txtName.Text) || string.IsNullOrWhiteSpace(_txtPhone.Text))
+        {
+            UiHelper.ShowError("Vui lòng nhập họ tên và số điện thoại hành khách.", this);
+            return;
+        }
+
+        await UiHelper.RunButtonActionAsync(_btnCreate, "Đang tạo vé...", async () =>
+        {
+            var res = await ApiClient.PostAsync<CreateTicketResponseData>("api/admin/tickets", new CounterBookingRequest
+            {
+                TripId = trip.TripId,
+                SeatIds = _selectedSeats.Select(s => s.SeatId).ToList(),
+                PassengerName = _txtName.Text.Trim(),
+                PassengerPhone = _txtPhone.Text.Trim(),
+                PassengerEmail = string.IsNullOrWhiteSpace(_txtEmail.Text) ? null : _txtEmail.Text.Trim(),
+                PickupPointId = pickup.Id,
+                DropoffPointId = dropoff.Id
+            });
+
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                await ReloadSeatsAsync();
+                return;
+            }
+
+            var ticketCodes = string.Join(", ", res.Data.Tickets.Select(t => t.TicketCode));
+            UiHelper.ShowInfo($"Xuất vé tại quầy thành công!\r\nMã vé: {ticketCodes}", this);
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
+    }
 
     private sealed record TripSelectItem(int TripId, string Display);
-    private sealed record SeatSelectItem(int SeatId, string Display);
+}
+
+public class frmCounterBooking : formDatVeMoi
+{
+    public frmCounterBooking(int? presetTripId = null, int? presetSeatId = null) : base(presetTripId, presetSeatId) { }
 }
