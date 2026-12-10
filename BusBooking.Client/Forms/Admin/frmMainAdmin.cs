@@ -229,7 +229,7 @@ public class frmMainAdmin : Form
             });
         }
 
-        if (role == UserRoles.Admin || role == UserRoles.Staff || role == UserRoles.Support)
+        if (role == UserRoles.Admin || role == UserRoles.Support)
         {
             navSeats = AddMenuItem("Sơ đồ ghế", IconChar.Chair, async () =>
             {

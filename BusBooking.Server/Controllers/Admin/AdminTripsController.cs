@@ -256,7 +256,7 @@ public class AdminTripsController : ControllerBase
 
     // 28. GET /api/admin/trips/{tripId}
     [HttpGet("{tripId:int}")]
-    [Authorize(Roles = UserRoles.Admin)] // Support chỉ được xem chuyến & sơ đồ ghế
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Staff}")] // Support chỉ được xem chuyến & sơ đồ ghế
     public async Task<IActionResult> GetTripDetail(int tripId, CancellationToken ct)
     {
         var trip = await _db.Trips

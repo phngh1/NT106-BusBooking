@@ -143,6 +143,12 @@ public class formQuanLyChuyenXe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+
+        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        {
+            _btnAdd.Visible = false;
+            _btnEdit.Text = "Xem chi tiết";
+        }
     }
 
     public async Task LoadAsync()
