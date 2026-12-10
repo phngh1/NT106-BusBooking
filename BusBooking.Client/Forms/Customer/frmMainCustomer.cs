@@ -313,7 +313,7 @@ public class frmMainCustomer : Form
         try
         {
             //Thu hoi doi tuong
-            await ApiClient.PostAsync<object>("/api/auth/logout");
+            await ApiClient.LogoutAsync();
         }
         catch
         {
