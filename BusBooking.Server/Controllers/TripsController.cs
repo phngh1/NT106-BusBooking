@@ -28,6 +28,35 @@ public class TripsController : ControllerBase
         _seatLockService = seatLockService;
     }
 
+    // GET /api/trips/locations
+    [HttpGet("locations")]
+    public async Task<IActionResult> GetLocations(CancellationToken ct)
+    {
+        var activeRoutes = await _db.Routes
+            .AsNoTracking()
+            .Where(r => r.Status == RouteStatuses.Active)
+            .Select(r => new { r.Origin, r.Destination })
+            .ToListAsync(ct);
+
+        var data = new TripLocationsResponseData
+        {
+            Origins = activeRoutes
+                .Select(r => r.Origin)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList(),
+            Destinations = activeRoutes
+                .Select(r => r.Destination)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+        };
+
+        return Ok(ApiResponse<TripLocationsResponseData>.Ok(data, "Thành công"));
+    }
+
     // 12. GET /api/trips?from=...&to=...&date=yyyy-MM-dd
     [HttpGet]
     public async Task<IActionResult> SearchTrips(

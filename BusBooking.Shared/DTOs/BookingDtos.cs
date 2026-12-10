@@ -173,3 +173,9 @@ public class PassengerInfoDto
     public string Name { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
 }
+
+public class TripLocationsResponseData
+{
+    public List<string> Origins { get; set; } = new();
+    public List<string> Destinations { get; set; } = new();
+}
