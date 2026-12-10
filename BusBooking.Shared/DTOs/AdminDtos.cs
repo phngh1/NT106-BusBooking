@@ -262,7 +262,7 @@ public class CounterBookingRequest
 {
     public int TripId { get; set; }
 
-    /// <summary>Danh sách ghế trong một đơn hàng tại quầy (tối đa BookingLimits.MaxSeatsPerOrder).</summary>
+    /// <summary>Danh sách ghế trong một đơn hàng tại quầy (nhân viên không bị giới hạn số ghế).</summary>
     public List<int> SeatIds { get; set; } = new();
 
     /// <summary>Giữ để tương thích ngược: dùng khi SeatIds rỗng.</summary>

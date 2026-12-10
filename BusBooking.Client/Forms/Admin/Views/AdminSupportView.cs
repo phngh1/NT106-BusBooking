@@ -127,6 +127,15 @@ public class formNoiDungHoTro : UserControl
             PlaceholderText = "Nhập phản hồi..."
         };
 
+        _txtReply.KeyDown += async (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                await SendReplyAsync();
+            }
+        };
+
         composer.Controls.Add(_txtReply);
         composer.Controls.Add(composerGap);
         composer.Controls.Add(_btnSend);
@@ -255,6 +264,19 @@ public class formNoiDungHoTro : UserControl
 
     private async Task UpdateStatusAsync(string status)
     {
+        if (_ticketId <= 0)
+        {
+            UiHelper.ShowError("Chọn ticket hỗ trợ.", FindForm());
+            return;
+        }
+        var request = new UpdateSupportTicketStatusRequest { Status = status };
+        var res = await ApiClient.PutAsync<UpdateSupportTicketStatusResponseData>($"api/admin/support/tickets/{_ticketId}/status", request);
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+        TicketStatusUpdated?.Invoke();
 
     }
 }
