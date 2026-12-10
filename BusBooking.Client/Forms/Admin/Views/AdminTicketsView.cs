@@ -104,15 +104,29 @@ public class formQuanLyVe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(170, 38),
+            Size = new Size(130, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 350, 9)
+            Location = new Point(toolbar.Width - 310, 9)
         };
         _btnDetail.Click += async (_, _) => await ShowDetailAsync();
 
+        var btnCancel = new ModernButton
+        {
+            Text = "Hủy vé",
+            Icon = IconChar.Ban,
+            IconSize = 13,
+            FillColor = AppTheme.DangerBg,
+            HoverColor = Color.FromArgb(254, 202, 202),
+            ForeColor = AppTheme.DangerFg,
+            Size = new Size(120, 38),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(toolbar.Width - 440, 9)
+        };
+        btnCancel.Click += async (_, _) => await CancelSelectedAsync();
+
         toolbar.Controls.AddRange(new Control[]
         {
-            _txtCode, _cbStatus, _btnSearch, _btnDetail, _btnCounterBook
+           _txtCode, _cbStatus, _btnSearch, btnCancel, _btnDetail, _btnCounterBook
         });
 
         _dgv = new DataGridView { Dock = DockStyle.Fill };
@@ -122,6 +136,84 @@ public class formQuanLyVe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+    }
+
+    private async Task CancelSelectedAsync()
+    {
+        if (_dgv.CurrentRow?.DataBoundItem is not AdminTicketDto tk)
+        {
+            UiHelper.ShowError("Chọn một vé cần hủy.", FindForm());
+            return;
+        }
+
+        string? reason = PromptCancelReason(tk.TicketCode);
+        if (string.IsNullOrWhiteSpace(reason))
+            return;
+
+        var res = await ApiClient.PostAsync<object>(
+            $"api/admin/tickets/{tk.TicketId}/cancel",
+            new CancelTicketRequest { Reason = reason.Trim() });
+
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        UiHelper.ShowInfo($"Đã hủy vé {tk.TicketCode}.", FindForm());
+        await LoadAsync();
+    }
+
+    private string? PromptCancelReason(string ticketCode)
+    {
+        using var dlg = new Form
+        {
+            Text = $"Hủy vé {ticketCode}",
+            Size = new Size(420, 200),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+            BackColor = AppTheme.CardSurface
+        };
+
+        var lbl = new Label
+        {
+            Text = "Nhập lý do hủy vé (ít nhất 3 ký tự):",
+            Location = new Point(16, 16),
+            AutoSize = true,
+            Font = AppTheme.BodyFont
+        };
+        var txt = new TextBox
+        {
+            Location = new Point(16, 44),
+            Width = 370,
+            Font = AppTheme.BodyFont
+        };
+        var btnOk = new ModernButton
+        {
+            Text = "Xác nhận hủy",
+            FillColor = AppTheme.DangerBg,
+            ForeColor = AppTheme.DangerFg,
+            Size = new Size(130, 34),
+            Location = new Point(146, 98),
+            DialogResult = DialogResult.OK
+        };
+        var btnNo = new ModernButton
+        {
+            Text = "Đóng",
+            FillColor = AppTheme.PrimarySoft,
+            ForeColor = AppTheme.Primary,
+            Size = new Size(96, 34),
+            Location = new Point(290, 98),
+            DialogResult = DialogResult.Cancel
+        };
+
+        dlg.Controls.AddRange(new Control[] { lbl, txt, btnOk, btnNo });
+        dlg.AcceptButton = btnOk;
+        dlg.CancelButton = btnNo;
+
+        return dlg.ShowDialog(FindForm()) == DialogResult.OK ? txt.Text : null;
     }
 
     public async Task LoadAsync()
