@@ -123,6 +123,7 @@ public class AdminSupportController : ControllerBase
 
     // 52. PUT /api/admin/support/tickets/{ticketId}/status
     [HttpPut("tickets/{ticketId:int}/status")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support}")]
     public async Task<IActionResult> UpdateTicketStatus(
         int ticketId,
         [FromBody] UpdateSupportTicketStatusRequest request,

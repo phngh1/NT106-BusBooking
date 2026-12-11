@@ -229,7 +229,7 @@ public class frmMainAdmin : Form
             });
         }
 
-        if (role == UserRoles.Admin || role == UserRoles.Staff || role == UserRoles.Support)
+        if (role == UserRoles.Admin || role == UserRoles.Support)
         {
             navSeats = AddMenuItem("Sơ đồ ghế", IconChar.Chair, async () =>
             {
@@ -243,11 +243,14 @@ public class frmMainAdmin : Form
             });
         }
 
-        AddMenuItem("Tra cứu khách hàng", IconChar.Users, async () =>
+        if (role == UserRoles.Admin || role == UserRoles.Support)
         {
-            ShowPage(_customersForm, "Tra cứu thông tin khách hàng");
-            await _customersForm.LoadAsync();
-        });
+            AddMenuItem("Tra cứu khách hàng", IconChar.Users, async () =>
+            {
+                ShowPage(_customersForm, "Tra cứu thông tin khách hàng");
+                await _customersForm.LoadAsync();
+            });
+        }
 
         if (role == UserRoles.Admin || role == UserRoles.Support)
         {
@@ -358,7 +361,7 @@ public class frmMainAdmin : Form
         target.BringToFront();
     }
 
-    private void OnSupportMessage(SupportMessageDto msg) 
+    private void OnSupportMessage(SupportMessageDto msg)
         => SignalRService.SafeInvoke(this, () => _supportForm.AppendRealtimeMessage(msg));
 
     private async Task LogoutAsync()
