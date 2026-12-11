@@ -243,11 +243,14 @@ public class frmMainAdmin : Form
             });
         }
 
-        AddMenuItem("Tra cứu khách hàng", IconChar.Users, async () =>
+        if (role == UserRoles.Admin || role == UserRoles.Support)
         {
-            ShowPage(_customersForm, "Tra cứu thông tin khách hàng");
-            await _customersForm.LoadAsync();
-        });
+            AddMenuItem("Tra cứu khách hàng", IconChar.Users, async () =>
+            {
+                ShowPage(_customersForm, "Tra cứu thông tin khách hàng");
+                await _customersForm.LoadAsync();
+            });
+        }
 
         if (role == UserRoles.Admin || role == UserRoles.Support)
         {
@@ -295,7 +298,11 @@ public class frmMainAdmin : Form
 
         SetActiveMenu(navDashboard);
         ShowPage(_dashboardForm, "Tổng quan hệ thống");
-        Load += async (_, _) => await _dashboardForm.LoadAsync();
+        Load += async (_, _) =>
+        {
+            await SignalRService.Instance.StartAsync();
+            await _dashboardForm.LoadAsync();
+        };
     }
 
     private static TForm PrepareChildForm<TForm>(TForm form) where TForm : Form
@@ -354,14 +361,27 @@ public class frmMainAdmin : Form
         target.BringToFront();
     }
 
-    private void OnSupportMessage(SupportMessageDto msg) 
+    private void OnSupportMessage(SupportMessageDto msg)
         => SignalRService.SafeInvoke(this, () => _supportForm.AppendRealtimeMessage(msg));
 
     private async Task LogoutAsync()
     {
-        await SignalRService.Instance.StopAsync();
-        await ApiClient.LogoutAsync();
-        SessionManager.Logout();
-        this.Close();
+        var confirm = MessageBox.Show("Bạn có chắc muốn đăng xuất", "Xác nhận đăng xuất", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm != DialogResult.Yes) return;
+
+        try
+        {
+            await ApiClient.LogoutAsync();
+        }
+        catch
+        {
+
+        }
+        finally
+        {
+            await SignalRService.Instance.StopAsync();
+            SessionManager.Logout();
+            this.Close();
+        }
     }
 }

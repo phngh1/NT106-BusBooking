@@ -141,6 +141,21 @@ public class frmRouteEditor : Form
             AddPointRow(_flowPickups, null, "Bến xe trung tâm", string.Empty);
             AddPointRow(_flowDropoffs, null, "Bến xe điểm đến", string.Empty);
         }
+
+        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        {
+            Text = "Chi tiết tuyến xe";
+            _btnSave.Visible = false;
+            btnAddPickup.Visible = false;
+            btnAddDropoff.Visible = false;
+            _txtOrigin.ReadOnly = true;
+            _txtDestination.ReadOnly = true;
+            _txtDistance.ReadOnly = true;
+            _txtDuration.ReadOnly = true;
+            _cbStatus.Enabled = false;
+            _flowPickups.Enabled = false;
+            _flowDropoffs.Enabled = false;
+        }
     }
 
     private static DoubleBufferedFlowLayoutPanel CreateDynamicPointList(int x, int y, int width, int height)

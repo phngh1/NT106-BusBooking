@@ -96,7 +96,7 @@ public class formQuanLyChuyenXe : Form
         _btnAdd.Click += async (_, _) =>
         {
             using var dlg = new formThemChuyen();
-            if (dlg.ShowDialog(FindForm()) == DialogResult.OK) 
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
                 await LoadAsync();
         };
 
@@ -163,7 +163,7 @@ public class formQuanLyChuyenXe : Form
 
         string url = "api/admin/trips";
         if (queryParams.Count > 0) url += "?" + string.Join("&", queryParams);
-        
+
         var res = await ApiClient.GetAsync<PagedResult<AdminTripDto>>(url);
         if (!res.Success || res.Data == null)
         {

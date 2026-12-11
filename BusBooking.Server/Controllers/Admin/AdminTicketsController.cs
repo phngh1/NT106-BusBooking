@@ -32,6 +32,53 @@ public class AdminTicketsController : ControllerBase
         _seatBroadcaster = seatBroadcaster;
     }
 
+    // POST /api/admin/tickets/holds/{tripId}/seats/{seatId}: nhân viên quầy bấm chọn ghế thì giữ ghế ngay.
+    [HttpPost("holds/{tripId:int}/seats/{seatId:int}")]
+    public async Task<IActionResult> HoldSeat(int tripId, int seatId, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out int staffId))
+            return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
+
+        bool open = await _db.Trips.AsNoTracking().AnyAsync(
+            t => t.Id == tripId && t.Status == TripStatuses.Upcoming && t.DepartureTime > DateTime.Now, ct);
+        if (!open)
+            return Conflict(ApiResponse.Fail("Chuyến xe hiện không còn mở đặt vé"));
+
+        await _seatLockService.ReleaseExpiredLocksAsync(tripId, ct);
+
+        var (outcome, heldUntil) = await _seatLockService.HoldSeatAsync(
+            tripId, seatId, staffId, int.MaxValue, TimeSpan.FromMinutes(5), ct);
+
+        return outcome switch
+        {
+            SeatHoldOutcome.Held => Ok(ApiResponse<SeatHoldResponseData>.Ok(
+                new SeatHoldResponseData { SeatId = seatId, HeldUntil = heldUntil }, "Đã giữ ghế trong 5 phút")),
+            _ => Conflict(ApiResponse.Fail("Ghế vừa có người khác chọn, vui lòng chọn ghế khác"))
+        };
+    }
+
+    // DELETE /api/admin/tickets/holds/{tripId}/seats/{seatId}: bỏ chọn một ghế.
+    [HttpDelete("holds/{tripId:int}/seats/{seatId:int}")]
+    public async Task<IActionResult> ReleaseSeat(int tripId, int seatId, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out int staffId))
+            return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
+
+        int released = await _seatLockService.ReleaseHoldsAsync(tripId, staffId, seatId, ct);
+        return Ok(ApiResponse<int>.Ok(released, "Đã bỏ giữ ghế"));
+    }
+
+    // DELETE /api/admin/tickets/holds/{tripId}: đổi chuyến hoặc đóng hộp đặt vé thì nhả mọi ghế đang giữ.
+    [HttpDelete("holds/{tripId:int}")]
+    public async Task<IActionResult> ReleaseAllSeats(int tripId, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out int staffId))
+            return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
+
+        int released = await _seatLockService.ReleaseHoldsAsync(tripId, staffId, null, ct);
+        return Ok(ApiResponse<int>.Ok(released, $"Đã bỏ giữ {released} ghế"));
+    }
+
     // 42. GET /api/admin/tickets
     [HttpGet]
     public async Task<IActionResult> GetTickets(
@@ -172,6 +219,9 @@ public class AdminTicketsController : ControllerBase
         if (ticket.Trip.Status != TripStatuses.Upcoming)
             return Conflict(ApiResponse.Fail($"Chuyến {ticket.Trip.TripCode} đang ở trạng thái \"{ticket.Trip.Status}\", không thể hủy vé"));
 
+        if (ticket.Trip.DepartureTime <= DateTime.Now.AddHours(12))
+            return BadRequest(ApiResponse.Fail("Chỉ được hủy vé trước giờ khởi hành ít nhất 12 tiếng"));
+
         ticket.Status = TicketStatuses.Cancelled;
         ticket.CancelledAt = DateTime.Now;
         ticket.CancelledByUserId = staffUserId;
@@ -236,9 +286,6 @@ public class AdminTicketsController : ControllerBase
         {
             return BadRequest(ApiResponse.Fail("Dữ liệu gửi lên thiếu hoặc sai định dạng"));
         }
-
-        if (seatIds.Count > BookingLimits.MaxSeatsPerOrder)
-            return BadRequest(ApiResponse.Fail($"Mỗi đơn hàng chỉ được đặt tối đa {BookingLimits.MaxSeatsPerOrder} ghế"));
 
         if (!BookingCodeHelper.IsValidPhone(request.PassengerPhone))
             return BadRequest(ApiResponse.Fail("Số điện thoại hành khách không hợp lệ"));
@@ -305,11 +352,14 @@ public class AdminTicketsController : ControllerBase
             return Conflict(ApiResponse.Fail("Chuyến xe hiện không còn mở đặt vé"));
         }
 
+        // Truyền mã nhân viên để bán được chính những ghế mình đang giữ.
+        int? staffUserId = User.TryGetUserId(out int staffId) ? staffId : null;
+
         // Chiếm TẤT CẢ ghế trong cùng transaction: 1 ghế không còn trống là rollback toàn bộ.
         foreach (int seatId in seatIds)
         {
             bool acquired = await _seatLockService.TryAcquireSeatAsync(
-                request.TripId, seatId, SeatStatuses.Booked, lockedUntil: null, now, holderUserId: null, ct);
+                request.TripId, seatId, SeatStatuses.Booked, lockedUntil: null, now, holderUserId: staffUserId, ct);
 
             if (!acquired)
             {

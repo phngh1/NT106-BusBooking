@@ -126,7 +126,7 @@ public class formQuanLyVe : Form
 
         toolbar.Controls.AddRange(new Control[]
         {
-            _txtCode, _cbStatus, _btnSearch, btnCancel, _btnDetail, _btnCounterBook
+           _txtCode, _cbStatus, _btnSearch, btnCancel, _btnDetail, _btnCounterBook
         });
 
         _dgv = new DataGridView { Dock = DockStyle.Fill };
@@ -136,6 +136,12 @@ public class formQuanLyVe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+
+        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        {
+            btnCancel.Visible = false;
+            _btnCounterBook.Visible = false;
+        }
     }
 
     private async Task CancelSelectedAsync()

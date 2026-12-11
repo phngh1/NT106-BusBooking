@@ -114,7 +114,7 @@ public class AdminTripsController : ControllerBase
 
     // 26. GET /api/admin/trips/form-options
     [HttpGet("form-options")]
-    [Authorize(Roles = UserRoles.Admin)] // Support chỉ được xem chuyến & sơ đồ ghế
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Staff}")] // Support chỉ được xem chuyến & sơ đồ ghế
     public async Task<IActionResult> GetFormOptions([FromQuery] int? tripId, CancellationToken ct)
     {
         // Khi sửa chuyến: luôn kèm tuyến/xe/tài xế/phụ xe hiện tại của chuyến dù chúng đã ngừng hoạt động,
@@ -518,6 +518,8 @@ public class AdminTripsController : ControllerBase
         await _seatLockService.ReleaseExpiredLocksAsync(tripId, ct);
 
         decimal seatPrice = trip.Price + trip.Surcharge;
+        int userId = User.TryGetUserId(out int uid) ? uid : 0;
+        var now = DateTime.Now;
 
         var seats = await _db.TripSeats
             .AsNoTracking()
@@ -528,7 +530,13 @@ public class AdminTripsController : ControllerBase
                 SeatId = s.Id,
                 SeatCode = s.SeatCode,
                 Status = s.Status,
-                Price = seatPrice
+                Price = seatPrice,
+                // Ghế người đang đăng nhập đang giữ (chưa thành đơn): máy của họ hiện "Đang chọn".
+                HeldByMe = userId > 0
+                           && s.Status == SeatStatuses.Pending
+                           && s.HeldByUserId == userId
+                           && s.LockedUntil > now
+                           && !s.Tickets.Any(t => t.Status == TicketStatuses.PendingPayment)
             })
             .ToListAsync(ct);
 

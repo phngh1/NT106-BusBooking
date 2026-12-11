@@ -46,8 +46,6 @@ public class frmSearchTrips : Form
 
         searchBar.Controls.Add(UiHelper.CreateFieldLabel("ĐIỂM ĐI", 22, 16));
         _cbFrom = UiHelper.CreateStyledComboBox(22, 40, 200, ComboBoxStyle.DropDown);
-        _cbFrom.Items.AddRange(new object[] { "TP.HCM", "Đà Lạt", "Vũng Tàu" });
-        _cbFrom.Text = "TP.HCM";
 
         var btnSwap = new ModernButton
         {
@@ -70,8 +68,6 @@ public class frmSearchTrips : Form
 
         searchBar.Controls.Add(UiHelper.CreateFieldLabel("ĐIỂM ĐẾN", 278, 16));
         _cbTo = UiHelper.CreateStyledComboBox(278, 40, 200, ComboBoxStyle.DropDown);
-        _cbTo.Items.AddRange(new object[] { "Đà Lạt", "Vũng Tàu", "TP.HCM" });
-        _cbTo.Text = "Đà Lạt";
 
         searchBar.Controls.Add(UiHelper.CreateFieldLabel("NGÀY KHỞI HÀNH", 494, 16));
         _dtpDate = new DateTimePicker
@@ -215,14 +211,70 @@ public class frmSearchTrips : Form
     }
 
 
+    public async Task LoadLocationsAsync()
+    {
+        var res = await ApiClient.GetAsync<TripLocationsResponseData>("api/trips/locations");
+        if (!res.Success || res.Data == null) return;
+
+        string currentFrom = _cbFrom.Text.Trim();
+        string currentTo = _cbTo.Text.Trim();
+
+        _cbFrom.BeginUpdate();
+        _cbFrom.Items.Clear();
+        _cbFrom.Items.AddRange(res.Data.Origins.Cast<object>().ToArray());
+        _cbFrom.EndUpdate();
+
+        _cbTo.BeginUpdate();
+        _cbTo.Items.Clear();
+        _cbTo.Items.AddRange(res.Data.Destinations.Cast<object>().ToArray());
+        _cbTo.EndUpdate();
+
+        if (!string.IsNullOrWhiteSpace(currentFrom))
+        {
+            _cbFrom.Text = currentFrom;
+        }
+        else if (_cbFrom.Items.Count > 0)
+        {
+            _cbFrom.SelectedIndex = 0;
+        }
+
+        if (!string.IsNullOrWhiteSpace(currentTo))
+        {
+            _cbTo.Text = currentTo;
+        }
+        else if (_cbTo.Items.Count > 0)
+        {
+            string selectedFrom = _cbFrom.Text.Trim();
+            int diffIndex = -1;
+            for (int i = 0; i < _cbTo.Items.Count; i++)
+            {
+                if (!string.Equals(_cbTo.Items[i]?.ToString(), selectedFrom, StringComparison.OrdinalIgnoreCase))
+                {
+                    diffIndex = i;
+                    break;
+                }
+            }
+            _cbTo.SelectedIndex = diffIndex >= 0 ? diffIndex : 0;
+        }
+    }
+
     public async Task SearchAsync()
     {
+        await LoadLocationsAsync();
+
         // ===== Bước 1: Lấy dữ liệu người dùng nhập =====
         string from = _cbFrom.Text.Trim();
         string to = _cbTo.Text.Trim();
 
         if (from.Length == 0 || to.Length == 0)
         {
+            if (_cbFrom.Items.Count == 0 && _cbTo.Items.Count == 0)
+            {
+                _currentTrips = new List<TripSearchItemDto>();
+                RenderTripCards();
+                return;
+            }
+
             MessageBox.Show("Vui lòng nhập điểm đi và điểm đến.", "Thiếu thông tin",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
@@ -235,24 +287,21 @@ public class frmSearchTrips : Form
             return;
         }
 
-        // ===== Bước 2: Đổi ngày sang dạng yyyy-MM-dd =====
         string date = _dtpDate.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-        // ===== Bước 3: Ghép đường dẫn API =====
         string url = $"api/trips?from={Uri.EscapeDataString(from)}" +
                      $"&to={Uri.EscapeDataString(to)}" +
                      $"&date={date}";
 
-        // ===== Bước 4: Khoá nút trong lúc chờ =====
         _btnSearch.Enabled = false;
         _lblResultCount.Text = "Đang tìm chuyến xe...";
 
         try
         {
-            // ===== Bước 5: Gọi server =====
+      
             var res = await ApiClient.GetAsync<List<TripSearchItemDto>>(url);
 
-            // ===== Bước 6: Xử lý khi lỗi =====
+
             if (!res.Success)
             {
                 _currentTrips = new List<TripSearchItemDto>();
@@ -262,13 +311,11 @@ public class frmSearchTrips : Form
                 return;
             }
 
-            // ===== Bước 7: Thành công thì hiện kết quả =====
             _currentTrips = res.Data ?? new List<TripSearchItemDto>();
             RenderTripCards();
         }
         finally
         {
-            // ===== Bước 8: Luôn mở lại nút =====
             _btnSearch.Enabled = true;
         }
     }
