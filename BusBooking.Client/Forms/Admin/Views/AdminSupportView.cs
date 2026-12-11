@@ -432,7 +432,7 @@ public class formHoTroKhachHang : Form
             status = "";
         }
 
-        string endpoint = string.IsNullOrWhiteSpace(status)? "api/admin/support/tickets" 
+        string endpoint = string.IsNullOrWhiteSpace(status) ? "api/admin/support/tickets"
             : $"api/admin/support/tickets?status={Uri.EscapeDataString(status)}";
 
         var res = await ApiClient.GetAsync<AdminSupportTicketListResponseData>(endpoint);

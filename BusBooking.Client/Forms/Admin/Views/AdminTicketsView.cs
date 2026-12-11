@@ -136,6 +136,12 @@ public class formQuanLyVe : Form
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
         Controls.Add(card);
+
+        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        {
+            btnCancel.Visible = false;
+            _btnCounterBook.Visible = false;
+        }
     }
 
     private async Task CancelSelectedAsync()

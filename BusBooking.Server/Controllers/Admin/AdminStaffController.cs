@@ -101,6 +101,7 @@ public class AdminStaffController : ControllerBase
 
     // POST /api/admin/staff-accounts
     [HttpPost]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> CreateStaffAccount([FromBody] CreateStaffRequest request, CancellationToken ct)
     {
         if (request == null ||
@@ -159,6 +160,7 @@ public class AdminStaffController : ControllerBase
 
     // 47. PUT /api/admin/staff-accounts/{accountId}/lock
     [HttpPut("{accountId:int}/lock")]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> LockStaffAccount(int accountId, CancellationToken ct)
     {
         if (!User.TryGetUserId(out int currentAdminId))
@@ -203,6 +205,7 @@ public class AdminStaffController : ControllerBase
 
     // PUT /api/admin/staff-accounts/{accountId}/unlock
     [HttpPut("{accountId:int}/unlock")]
+    [Authorize(Roles = UserRoles.Admin)]
     public async Task<IActionResult> UnlockStaffAccount(int accountId, CancellationToken ct)
     {
         if (!User.TryGetUserId(out _))

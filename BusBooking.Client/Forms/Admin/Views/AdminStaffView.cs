@@ -187,6 +187,13 @@ public class formQuanLyTruyCap : Form
         split.Controls.Add(accCard, 0, 0);
         split.Controls.Add(permCard, 0, 1);
         Controls.Add(split);
+
+        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        {
+            _btnAdd.Visible = false;
+            _btnUnlock.Visible = false;
+            _btnLock.Visible = false;
+        }
     }
 
     public async Task LoadAsync()

@@ -129,6 +129,20 @@ public class frmTripEditor : Form
 
         Controls.Add(card);
         Load += async (_, _) => await LoadOptionsAndDetailAsync();
+
+        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        {
+            Text = "Chi tiết chuyến xe";
+            _btnSave.Visible = false;
+            _cbRoute.Enabled = false;
+            _cbVehicle.Enabled = false;
+            _cbDriver.Enabled = false;
+            _cbAssistant.Enabled = false;
+            _dtpDeparture.Enabled = false;
+            _txtPrice.ReadOnly = true;
+            _txtSurcharge.ReadOnly = true;
+            _cbStatus.Enabled = false;
+        }
     }
 
     private async Task LoadOptionsAndDetailAsync()

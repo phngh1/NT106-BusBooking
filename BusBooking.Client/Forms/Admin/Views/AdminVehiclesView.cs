@@ -200,7 +200,7 @@ public class formQuanLyXe : Form
         {
             status = "";
         }
-        
+
         var vehicleRes = await ApiClient.GetAsync<PagedResult<AdminVehicleDto>>("api/admin/vehicles");
         if (vehicleRes.Success && vehicleRes.Data != null)
         {
