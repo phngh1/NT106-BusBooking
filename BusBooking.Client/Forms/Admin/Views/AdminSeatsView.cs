@@ -40,7 +40,10 @@ public class formGhe : Form
             Padding = new Padding(18, 12, 18, 12)
         };
 
-        topCard.Controls.Add(UiHelper.CreateFieldLabel("CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (NHẤN GHẾ TRỐNG ĐỂ ĐẶT VÉ TẠI QUẦY)", 18, 12));
+        string seatHint = SessionManager.CurrentUser?.Role == UserRoles.Staff
+            ? "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (CHẾ ĐỘ CHỈ XEM)"
+            : "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (NHẤN GHẾ TRỐNG ĐỂ ĐẶT VÉ TẠI QUẦY)";
+        topCard.Controls.Add(UiHelper.CreateFieldLabel(seatHint, 18, 12));
         _cbTrip = UiHelper.CreateStyledComboBox(18, 36, 460);
         _cbTrip.SelectedIndexChanged += async (_, _) =>
         {
@@ -80,6 +83,9 @@ public class formGhe : Form
         _chassis = new BusChassisControl { Dock = DockStyle.Fill };
         _chassis.SeatSelected += async (_, seat) =>
         {
+            if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+                return;
+
             if (_currentTripId <= 0 || seat.Status != SeatStatuses.Available)
                 return;
 

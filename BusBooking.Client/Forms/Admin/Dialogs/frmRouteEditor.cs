@@ -149,9 +149,13 @@ public class frmRouteEditor : Form
             btnAddPickup.Visible = false;
             btnAddDropoff.Visible = false;
             _txtOrigin.ReadOnly = true;
+            _txtOrigin.Enabled = false;
             _txtDestination.ReadOnly = true;
+            _txtDestination.Enabled = false;
             _txtDistance.ReadOnly = true;
+            _txtDistance.Enabled = false;
             _txtDuration.ReadOnly = true;
+            _txtDuration.Enabled = false;
             _cbStatus.Enabled = false;
             _flowPickups.Enabled = false;
             _flowDropoffs.Enabled = false;

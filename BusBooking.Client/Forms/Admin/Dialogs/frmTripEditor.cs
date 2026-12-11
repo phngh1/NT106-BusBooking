@@ -140,7 +140,9 @@ public class frmTripEditor : Form
             _cbAssistant.Enabled = false;
             _dtpDeparture.Enabled = false;
             _txtPrice.ReadOnly = true;
+            _txtPrice.Enabled = false;
             _txtSurcharge.ReadOnly = true;
+            _txtSurcharge.Enabled = false;
             _cbStatus.Enabled = false;
         }
     }

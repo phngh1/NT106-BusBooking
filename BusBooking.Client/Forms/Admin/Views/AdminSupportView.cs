@@ -302,13 +302,6 @@ public class formNoiDungHoTro : UserControl
             UiHelper.ShowError(res.Message, FindForm());
             return;
         }
-        TicketStatusUpdated?.Invoke();
-
-        if (!res.Success)
-        {
-            UiHelper.ShowError(res.Message, FindForm());
-            return;
-        }
 
         UiHelper.ShowInfo($"Đã cập nhật trạng thái: {status}", FindForm());
         TicketStatusUpdated?.Invoke();
