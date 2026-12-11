@@ -219,6 +219,9 @@ public class AdminTicketsController : ControllerBase
         if (ticket.Trip.Status != TripStatuses.Upcoming)
             return Conflict(ApiResponse.Fail($"Chuyến {ticket.Trip.TripCode} đang ở trạng thái \"{ticket.Trip.Status}\", không thể hủy vé"));
 
+        if (ticket.Trip.DepartureTime <= DateTime.Now.AddHours(12))
+            return BadRequest(ApiResponse.Fail("Chỉ được hủy vé trước giờ khởi hành ít nhất 12 tiếng"));
+
         ticket.Status = TicketStatuses.Cancelled;
         ticket.CancelledAt = DateTime.Now;
         ticket.CancelledByUserId = staffUserId;

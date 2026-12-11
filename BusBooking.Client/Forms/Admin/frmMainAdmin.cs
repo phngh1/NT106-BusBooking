@@ -363,9 +363,22 @@ public class frmMainAdmin : Form
 
     private async Task LogoutAsync()
     {
-        await SignalRService.Instance.StopAsync();
-        await ApiClient.LogoutAsync();
-        SessionManager.Logout();
-        this.Close();
+        var confirm = MessageBox.Show("Bạn có chắc muốn đăng xuất", "Xác nhận đăng xuất", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (confirm != DialogResult.Yes) return;
+
+        try
+        {
+            await ApiClient.LogoutAsync();
+        }
+        catch
+        {
+
+        }
+        finally
+        {
+            await SignalRService.Instance.StopAsync();
+            SessionManager.Logout();
+            this.Close();
+        }
     }
 }

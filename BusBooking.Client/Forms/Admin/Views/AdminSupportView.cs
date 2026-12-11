@@ -44,9 +44,8 @@ public class formNoiDungHoTro : UserControl
         {
             Dock = DockStyle.Top,
             Height = 95,
-            Width = 600,
             BackColor = AppTheme.CardSurface,
-            Padding = new Padding(16, 12, 16, 12)
+            Padding = new Padding(16, 10, 16, 10)
         };
         chatHeader.Paint += (_, e) =>
         {
@@ -54,13 +53,26 @@ public class formNoiDungHoTro : UserControl
             e.Graphics.DrawLine(pen, 0, chatHeader.Height - 1, chatHeader.Width, chatHeader.Height - 1);
         };
 
+        var headerLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = AppTheme.CardSurface,
+            Margin = new Padding(0),
+            Padding = new Padding(0)
+        };
+        headerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        headerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
         _lblChatHeader = new Label
         {
             Text = "Chọn ticket để xem hội thoại",
-            Font = AppTheme.TitleFont, // Hoặc AppTheme.BodyFont nếu chưa có TitleFont
+            Font = AppTheme.CardTitleFont,
             ForeColor = AppTheme.TextPrimary,
-            AutoSize = true,
-            Location = new Point(16, 16)
+            Dock = DockStyle.Fill,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
         _btnResolve = new ModernButton
@@ -72,8 +84,7 @@ public class formNoiDungHoTro : UserControl
             HoverColor = Color.FromArgb(187, 247, 208),
             ForeColor = AppTheme.SuccessFg,
             Size = new Size(150, 34),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(chatHeader.Width - 160, 54)
+            Margin = new Padding(0, 4, 0, 0)
         };
         _btnResolve.Click += async (_, _) => await UpdateStatusAsync(SupportTicketStatuses.Resolved);
 
@@ -86,12 +97,27 @@ public class formNoiDungHoTro : UserControl
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
             Size = new Size(150, 34),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(chatHeader.Width - 160, 10)
+            Margin = new Padding(0)
         };
         _btnClaim.Click += async (_, _) => await UpdateStatusAsync(SupportTicketStatuses.Processing);
 
-        chatHeader.Controls.AddRange(new Control[] { _lblChatHeader, _btnClaim, _btnResolve });
+        var headerActions = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = AppTheme.CardSurface,
+            Margin = new Padding(8, 0, 0, 0),
+            Padding = new Padding(0)
+        };
+        headerActions.Controls.Add(_btnClaim);
+        headerActions.Controls.Add(_btnResolve);
+
+        headerLayout.Controls.Add(_lblChatHeader, 0, 0);
+        headerLayout.Controls.Add(headerActions, 1, 0);
+        chatHeader.Controls.Add(headerLayout);
+
 
         var composer = new DoubleBufferedPanel
         {
@@ -278,6 +304,14 @@ public class formNoiDungHoTro : UserControl
         }
         TicketStatusUpdated?.Invoke();
 
+        if (!res.Success)
+        {
+            UiHelper.ShowError(res.Message, FindForm());
+            return;
+        }
+
+        UiHelper.ShowInfo($"Đã cập nhật trạng thái: {status}", FindForm());
+        TicketStatusUpdated?.Invoke();
     }
 }
 
@@ -287,7 +321,6 @@ public class formNoiDungHoTro : UserControl
 public class formHoTroKhachHang : Form
 {
     private readonly ComboBox _cbStatus;
-    private readonly ModernTextBox _txtTitle;
     private readonly ModernButton _btnFilter;
     private readonly DataGridView _dgvTickets;
     private readonly formNoiDungHoTro _chatPanel;
@@ -329,14 +362,7 @@ public class formHoTroKhachHang : Form
             Height = 52,
             BackColor = AppTheme.CardSurface
         };
-        _txtTitle = new ModernTextBox
-        {
-            Location = new Point(0, 8),
-            Size = new Size(185, 38),
-            Icon = IconChar.Search,
-            PlaceholderText = "Tìm tiêu đề..."
-        };
-        _cbStatus = UiHelper.CreateStyledComboBox(193, 10, 155);
+        _cbStatus = UiHelper.CreateStyledComboBox(0, 10, 180);
         _cbStatus.Items.AddRange(new object[]
         {
             "Tất cả",
@@ -355,11 +381,11 @@ public class formHoTroKhachHang : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Location = new Point(356, 8),
+            Location = new Point(190, 8),
             Size = new Size(82, 38)
         };
         _btnFilter.Click += async (_, _) => await LoadAsync();
-        filterBar.Controls.AddRange(new Control[] { _txtTitle, _cbStatus, _btnFilter });
+        filterBar.Controls.AddRange(new Control[] { _cbStatus, _btnFilter });
 
         _dgvTickets = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgvTickets, "Status");
@@ -389,18 +415,27 @@ public class formHoTroKhachHang : Form
 
     public async Task LoadAsync()
     {
-        string title = _txtTitle.Text.Trim();
         string status;
         if (_cbStatus.SelectedIndex > 0)
         {
-            status = _cbStatus.SelectedItem.ToString();
+            if (_cbStatus.SelectedItem != null)
+            {
+                status = _cbStatus.SelectedItem.ToString();
+            }
+            else
+            {
+                status = "";
+            }
         }
         else
         {
             status = "";
         }
 
-        var res = await ApiClient.GetAsync<AdminSupportTicketListResponseData>("api/admin/support/tickets");
+        string endpoint = string.IsNullOrWhiteSpace(status)? "api/admin/support/tickets" 
+            : $"api/admin/support/tickets?status={Uri.EscapeDataString(status)}";
+
+        var res = await ApiClient.GetAsync<AdminSupportTicketListResponseData>(endpoint);
         if (!res.Success || res.Data == null)
         {
             UiHelper.ShowError(res.Message, FindForm());
@@ -410,7 +445,7 @@ public class formHoTroKhachHang : Form
         _suppressSelectionChanged = true;
         _dgvTickets.DataSource = res.Data.Tickets.Items;
         if (_dgvTickets.Columns["TicketId"] != null) _dgvTickets.Columns["TicketId"].Visible = false;
-        if (_dgvTickets.Columns["Title"] != null) _dgvTickets.Columns["Title"].HeaderText = "Tiêu đề";
+        if (_dgvTickets.Columns["Title"] != null) _dgvTickets.Columns["Title"].Visible = false;
         if (_dgvTickets.Columns["CustomerName"] != null) _dgvTickets.Columns["CustomerName"].HeaderText = "Khách hàng";
         if (_dgvTickets.Columns["Status"] != null) _dgvTickets.Columns["Status"].HeaderText = "Trạng thái";
         if (_dgvTickets.Columns["HandlerName"] != null) _dgvTickets.Columns["HandlerName"].HeaderText = "Người xử lý";
@@ -420,6 +455,7 @@ public class formHoTroKhachHang : Form
             _dgvTickets.Columns["LastMessageAt"].DefaultCellStyle.Format = "HH:mm dd/MM";
         }
         _suppressSelectionChanged = false;
+        _dgvTickets.ClearSelection();
 
         if (res.Data.Tickets.Items.Count > 0)
         {
