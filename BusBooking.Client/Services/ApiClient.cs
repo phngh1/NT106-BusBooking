@@ -14,17 +14,24 @@ namespace BusBooking.Client.Services
     ///</summary>
     public static class ApiClient
     {
-        private static readonly HttpClient _httpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20) };
+        private static readonly HttpClient _httpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(60) };
         private static readonly HttpClient _externalHttpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20) };
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions() { PropertyNameCaseInsensitive = true };
         public static string BaseUrl { get; set; } = LoadBaseUrl();
 
         private static string LoadBaseUrl()
         {
+            #if DEBUG
+                string configFileName = "appsettings.Development.json";
+                string fallbackUrl = "http://localhost:5000";
+            #else
+                string configFileName = "appsettings.json";
+                string fallbackUrl = "https://busbooking.azurewebsites.net";
+            #endif
             try
             {
-                string configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-                if (!File.Exists(configPath)) return "http://localhost:5000";
+                string configPath = Path.Combine(AppContext.BaseDirectory, configFileName);
+                if (!File.Exists(configPath)) return fallbackUrl;
 
                 using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
                 if (doc.RootElement.TryGetProperty("ApiBaseUrl", out var prop))
@@ -36,7 +43,7 @@ namespace BusBooking.Client.Services
             catch
             {
             }
-            return "http://localhost:5000";
+            return fallbackUrl;
         }
         public static string? Token { get; set; }
 
