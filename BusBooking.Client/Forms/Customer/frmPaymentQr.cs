@@ -182,7 +182,7 @@ public class frmPaymentQR : Form
             Size = new Size(492, 36),
             TextAlign = ContentAlignment.MiddleCenter
         };
-   
+
         _btnSimulatePaid = new ModernButton
         {
             Text = "Xác nhận thanh toán",
@@ -225,11 +225,18 @@ public class frmPaymentQR : Form
         };
     }
 
-    private string GetQrPayload()=> $"BUSBOOKING|MOMO|{_booking.OrderCode}|{(long)_booking.TotalAmount}"; // Ghep chuoi thong tin de tao Ma QR
+    private string GetQrPayload()
+    {
+        if (!string.IsNullOrWhiteSpace(_booking.Payment?.QrCodeUrl))
+            return _booking.Payment.QrCodeUrl;
+        if (!string.IsNullOrWhiteSpace(_booking.Payment?.PayUrl))
+            return _booking.Payment.PayUrl;
+        return $"BUSBOOKING|MOMO|{_booking.OrderCode}|{(long)_booking.TotalAmount}";
+    }
 
     private async Task TryLoadRemoteQrImageAsync()
     {
-        
+
     }
 
     private void OnRealtimePaymentConfirmed(PaymentConfirmedEventDto evt)

@@ -31,7 +31,7 @@ public class formDatVeMoi : Form
     private List<TripSeatDto> _selectedSeats = new(); // Các ghế mình đang giữ
     private int _tripId;       // Chuyến đang xem
     private int _loadVersion;  // Bỏ qua kết quả tải cũ khi có lần tải mới hơn
-
+    private bool _isClosingCleanly;
     public formDatVeMoi(int? presetTripId = null, int? presetSeatId = null)
     {
         _presetTripId = presetTripId;
@@ -106,7 +106,7 @@ public class formDatVeMoi : Form
 
         y += 66;
         rightCard.Controls.Add(UiHelper.CreateFieldLabel("SỐ ĐIỆN THOẠI", 20, y));
-        _txtPhone = new ModernTextBox { Location = new Point(20, y + 20), Size = new Size(336, 38), Icon = IconChar.Headset };
+        _txtPhone = new ModernTextBox { Location = new Point(20, y + 20), Size = new Size(336, 38), Icon = IconChar.Phone };
         rightCard.Controls.Add(_txtPhone);
 
         y += 66;
@@ -175,13 +175,28 @@ public class formDatVeMoi : Form
         Controls.Add(spacer);
         Controls.Add(rightCard);
         SignalRService.Instance.SeatsChanged += OnSeatsChanged;
-        FormClosed += (_, _) =>
+        SignalRService.Instance.ConnectionStateChanged += OnSignalRStateChanged;
+
+        FormClosing += async (_, e) =>
         {
+            if (_isClosingCleanly) return;
+            e.Cancel = true;
+
             SignalRService.Instance.SeatsChanged -= OnSeatsChanged;
-            _ = LeaveAndReleaseAsync(_tripId); // Ghế đã xuất vé không bị nhả vì đã là Booked
+            SignalRService.Instance.ConnectionStateChanged -= OnSignalRStateChanged;
+            await LeaveAndReleaseAsync(_tripId);
+
+            _isClosingCleanly = true;
+            Close();
         };
 
         Load += async (_, _) => await LoadTripsAsync();
+    }
+
+    private void OnSignalRStateChanged(bool connected)
+    {
+        if (connected && _tripId > 0)
+            _ = SignalRService.Instance.JoinTripAsync(_tripId);
     }
 
     private async Task LoadTripsAsync()

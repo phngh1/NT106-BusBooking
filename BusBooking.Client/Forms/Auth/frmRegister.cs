@@ -44,7 +44,8 @@ public class frmRegister : Form
             ForeColor = AppTheme.TextSecondary,
             BackColor = AppTheme.CardSurface,
             AutoSize = true,
-            Location = new Point(26, 54)
+            Location = new Point(26, 54),
+            MaximumSize = new Size(416, 0)
         };
         var lblTitle = new Label
         {

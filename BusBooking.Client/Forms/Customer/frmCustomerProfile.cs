@@ -4,7 +4,6 @@ using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using FontAwesome.Sharp;
-using System.Security;
 
 namespace BusBooking.Client.Forms.Customer;
 
@@ -87,7 +86,7 @@ public class frmCustomerProfile : Form
         {
             Location = new Point(24, 236),
             Size = new Size(392, 40),
-            Icon = IconChar.Headset,
+            Icon = IconChar.Phone,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
         };
 
@@ -224,7 +223,7 @@ public class frmCustomerProfile : Form
             UiHelper.ShowError(" Mật khẩu mới phải có ít nhất 6 ký tự", this);
             return;
         }
-        await UiHelper.RunButtonActionAsync(_btnChangePass, " Đang cập nhất", async () =>
+        await UiHelper.RunButtonActionAsync(_btnChangePass, "Đang cập nhật...", async () =>
             {
                 var req = new ChangePasswordRequest { OldPassword = oldPass, NewPassword = newPass };
                 var res = await ApiClient.PostAsync<object>("api/account/change-password", req);

@@ -130,13 +130,16 @@ public class SeatLockService : ISeatLockService
     /// Vé hủy sau khi đã thanh toán (PaidAt có giá trị) luôn được giữ.
     /// </summary>
     private Task<int> PurgeAbandonedTicketsAsync(CancellationToken ct) =>
-        _db.Database.ExecuteSqlInterpolatedAsync($@"
-            DELETE tk FROM Tickets tk
-            WHERE tk.[Status] = {TicketStatuses.Cancelled}
-              AND tk.[PaidAt] IS NULL
-              AND (tk.[OrderId] IS NULL
-                   OR EXISTS (SELECT 1 FROM Orders o
-                              WHERE o.[Id] = tk.[OrderId] AND o.[Status] = {TicketStatuses.Cancelled}))", ct);
+    _db.Database.ExecuteSqlInterpolatedAsync($@"
+        DELETE tk FROM Tickets tk
+        WHERE tk.[Status] = {TicketStatuses.Cancelled}
+          AND tk.[PaidAt] IS NULL
+          AND (tk.[OrderId] IS NULL
+               OR EXISTS (SELECT 1 FROM Orders o
+                          WHERE o.[Id] = tk.[OrderId]
+                            AND o.[Status] = {TicketStatuses.Cancelled}
+                            AND o.[PaymentTransId] IS NULL
+                            AND o.[PaidAt] IS NULL))", ct);
 
     private static void AddParam(System.Data.Common.DbCommand cmd, string name, object value)
     {
@@ -211,9 +214,9 @@ public class SeatLockService : ISeatLockService
             s.TripId == tripId
             && s.Id != seatId
             && s.Status == SeatStatuses.Pending
-            && s.HeldByUserId == userId
             && s.LockedUntil > now
-            && !s.Tickets.Any(t => t.Status == TicketStatuses.PendingPayment), ct);
+            && (s.HeldByUserId == userId
+                || s.Tickets.Any(t => t.CustomerId == userId && t.Status == TicketStatuses.PendingPayment)), ct);
         if (heldCount >= maxSeats)
         {
             await transaction.RollbackAsync(ct);

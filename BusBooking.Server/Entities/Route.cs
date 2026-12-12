@@ -22,7 +22,7 @@ public class Route
     [Required, MaxLength(30)]
     public string Status { get; set; } = RouteStatuses.Active;
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public ICollection<RoutePoint> RoutePoints { get; set; } = new List<RoutePoint>();

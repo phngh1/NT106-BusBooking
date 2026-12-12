@@ -113,7 +113,7 @@ public class formQuanLyTuyenXe : Form
         card.Controls.Add(toolbar);
         Controls.Add(card);
 
-        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        if (SessionManager.CurrentUser?.Role != UserRoles.Admin)
         {
             _btnAdd.Visible = false;
             _btnEdit.Text = "Xem chi tiết";

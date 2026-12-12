@@ -51,7 +51,7 @@ public class BookingsController : ControllerBase
         if (!User.TryGetUserId(out int userId))
             return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
 
-        var seatIds = BookingCodeHelper.NormalizeSeatIds(request.SeatIds, request.SeatId);
+        var seatIds = BookingCodeHelper.NormalizeSeatIds(request.SeatIds);
 
         if (request.TripId <= 0 ||
             seatIds.Count == 0 ||

@@ -179,7 +179,7 @@ public class RoundedPanel : Panel
         // 3. Dải màu nhấn bên trái (nếu có)
         if (_leftAccentColor != Color.Transparent && _leftAccentColor.A > 0)
         {
-            var prevClip = e.Graphics.Clip;
+            using var prevClip = e.Graphics.Clip;
             e.Graphics.SetClip(path);
             using var accentBrush = new SolidBrush(_leftAccentColor);
             e.Graphics.FillRectangle(accentBrush, new Rectangle(0, 0, 5, Height));

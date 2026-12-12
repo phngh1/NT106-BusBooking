@@ -5,7 +5,6 @@ using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Models;
 using FontAwesome.Sharp;
-using System.Windows.Forms.Design;
 
 namespace BusBooking.Client.Forms.Admin.Views;
 
@@ -60,7 +59,7 @@ public class formTraCuuKhachHang : Form
 
         _txtName = new ModernTextBox { Location = new Point(0, 8), Size = new Size(130, 38), Icon = IconChar.User, PlaceholderText = "Họ tên" };
         _txtEmail = new ModernTextBox { Location = new Point(138, 8), Size = new Size(140, 38), Icon = IconChar.IdCard, PlaceholderText = "Email" };
-        _txtPhone = new ModernTextBox { Location = new Point(286, 8), Size = new Size(116, 38), Icon = IconChar.Headset, PlaceholderText = "SĐT" };
+        _txtPhone = new ModernTextBox { Location = new Point(286, 8), Size = new Size(116, 38), Icon = IconChar.Phone, PlaceholderText = "SĐT" };
         _btnSearch = new ModernButton
         {
             Text = "Tìm",

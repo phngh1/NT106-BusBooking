@@ -210,13 +210,17 @@ public class frmMainAdmin : Form
         });
 
         ModernButton? navSeats = null;
-        if (role == UserRoles.Admin || role == UserRoles.Staff)
+        if (role == UserRoles.Admin || role == UserRoles.Support || role == UserRoles.Staff)
         {
             AddMenuItem("Quản lý chuyến xe", IconChar.Bus, async () =>
             {
                 ShowPage(_tripsForm, "Quản lý chuyến xe");
                 await _tripsForm.LoadAsync();
             });
+        }
+
+        if (role == UserRoles.Admin || role == UserRoles.Staff)
+        {
             AddMenuItem("Quản lý tuyến xe", IconChar.Route, async () =>
             {
                 ShowPage(_routesForm, "Quản lý tuyến xe");
@@ -229,11 +233,11 @@ public class frmMainAdmin : Form
             });
         }
 
-        if (role == UserRoles.Admin || role == UserRoles.Support)
+        if (role == UserRoles.Admin || role == UserRoles.Support || role == UserRoles.Staff)
         {
             navSeats = AddMenuItem("Sơ đồ ghế", IconChar.Chair, async () =>
             {
-                ShowPage(_seatsForm, "Quản lý sơ đồ ghế & bán vé nhanh");
+                ShowPage(_seatsForm, "Quản lý sơ đồ ghế");
                 await _seatsForm.LoadAsync();
             });
             AddMenuItem("Quản lý vé", IconChar.TicketAlt, async () =>
@@ -270,7 +274,7 @@ public class frmMainAdmin : Form
             });
             AddMenuItem("Báo cáo doanh thu", IconChar.ChartBar, async () =>
             {
-                ShowPage(_revenueForm, "Báo cáo doanh thu Online & Trực tiếp");
+                ShowPage(_revenueForm, "Báo cáo doanh thu");
                 await _revenueForm.LoadAsync();
             });
         }
@@ -294,6 +298,7 @@ public class frmMainAdmin : Form
         FormClosed += (_, _) =>
         {
             SignalRService.Instance.MessageReceived -= OnSupportMessage;
+            _ = SignalRService.Instance.StopAsync();
         };
 
         SetActiveMenu(navDashboard);

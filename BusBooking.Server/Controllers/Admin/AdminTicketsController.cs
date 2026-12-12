@@ -275,7 +275,7 @@ public class AdminTicketsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> CreateCounterTicket([FromBody] CounterBookingRequest request, CancellationToken ct)
     {
-        var seatIds = BookingCodeHelper.NormalizeSeatIds(request.SeatIds, request.SeatId);
+        var seatIds = BookingCodeHelper.NormalizeSeatIds(request.SeatIds);
 
         if (request.TripId <= 0 ||
             seatIds.Count == 0 ||

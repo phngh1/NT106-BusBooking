@@ -1,7 +1,8 @@
 using BusBooking.Client.Controls;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
-
+using BusBooking.Client.Helpers;
+using BusBooking.Client.Services;
 namespace BusBooking.Client.Forms.Admin.Dialogs;
 
 public class frmAddStaff : Form
@@ -82,6 +83,8 @@ public class frmAddStaff : Form
             Size = new Size(96, 36),
             DialogResult = DialogResult.OK
         };
+        btnSave.Click += async (_, _) => await SaveAsync(btnSave);
+
         var btnCancel = new ModernButton
         {
             Text = "Hủy",
@@ -100,6 +103,36 @@ public class frmAddStaff : Form
         Controls.Add(btnPanel);
         AcceptButton = btnSave;
         CancelButton = btnCancel;
+    }
+
+
+    private async Task SaveAsync(ModernButton btnSave)
+    {
+        if (string.IsNullOrWhiteSpace(_txtFullName.Text) || string.IsNullOrWhiteSpace(_txtEmail.Text))
+        {
+            UiHelper.ShowError("Vui lòng nhập đầy đủ họ tên và email.", this);
+            return;
+        }
+
+        if (_txtPassword.Text.Length < 6)
+        {
+            UiHelper.ShowError("Mật khẩu phải có ít nhất 6 ký tự.", this);
+            return;
+        }
+
+        await UiHelper.RunButtonActionAsync(btnSave, "Đang lưu...", async () =>
+        {
+            var res = await ApiClient.PostAsync<StaffAccountDto>("api/admin/staff-accounts", RequestData);
+            if (!res.Success)
+            {
+                UiHelper.ShowError(res.Message, this);
+                return;
+            }
+
+            UiHelper.ShowInfo($"Đã thêm nhân viên {RequestData.Email}.", this);
+            DialogResult = DialogResult.OK;
+            Close();
+        }, this);
     }
 }
 

@@ -1,8 +1,7 @@
 using System.Drawing.Drawing2D;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
-using BusBooking.Shared.Enums;
-
+using BusBooking.Client.Helpers;
 namespace BusBooking.Client.Controls;
 
 /// <summary>
@@ -53,7 +52,12 @@ public class BusChassisControl : DoubleBufferedPanel
         _selectedSeatId = selectedSeatId;
         _seatButtons.Clear();
         _pnlDecksHost.SuspendLayout();
-        _pnlDecksHost.Controls.Clear();
+        while (_pnlDecksHost.Controls.Count > 0)
+        {
+            var old = _pnlDecksHost.Controls[0];
+            _pnlDecksHost.Controls.RemoveAt(0);
+            old.Dispose();
+        }
 
         var seatList = seats.OrderBy(s => s.SeatCode, StringComparer.OrdinalIgnoreCase).ToList();
         bool isTwoDecks = seatList.Count >= 20
@@ -194,11 +198,7 @@ public class BusChassisControl : DoubleBufferedPanel
                 // 2. Kiểm tra giới hạn số ghế tối đa khi chọn thêm
                 if (isSelecting && _selectedSeatIds.Count >= MaxSelection)
                 {
-                    MessageBox.Show(
-                        $"Mỗi đơn hàng chỉ được chọn tối đa {MaxSelection} ghế.",
-                        "Giới hạn chọn ghế",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
+                    UiHelper.ShowError($"Mỗi đơn hàng chỉ được chọn tối đa {MaxSelection} ghế.", FindForm());
                     return;
                 }
 

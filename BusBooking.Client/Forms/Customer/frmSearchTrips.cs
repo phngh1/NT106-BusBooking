@@ -260,7 +260,8 @@ public class frmSearchTrips : Form
 
     public async Task SearchAsync()
     {
-        await LoadLocationsAsync();
+        if (_cbFrom.Items.Count == 0 && _cbTo.Items.Count == 0)
+            await LoadLocationsAsync();
 
         // ===== Bước 1: Lấy dữ liệu người dùng nhập =====
         string from = _cbFrom.Text.Trim();
@@ -298,7 +299,7 @@ public class frmSearchTrips : Form
 
         try
         {
-      
+
             var res = await ApiClient.GetAsync<List<TripSearchItemDto>>(url);
 
 

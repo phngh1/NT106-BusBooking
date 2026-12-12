@@ -11,7 +11,7 @@ namespace BusBooking.Client.Controls;
 /// </summary>
 public class ChatBubbleControl : Panel
 {
-    public ChatBubbleControl(SupportMessageDto msg, bool isMe, int rowWidth)
+    public ChatBubbleControl(SupportMessageDto msg, bool isMe, int rowWidth, string senderLabel = "Hỗ trợ")
     {
         int rowW = Math.Max(420, rowWidth);
 
@@ -43,12 +43,13 @@ public class ChatBubbleControl : Panel
 
         var lblTime = new Label
         {
-            Text = $"{(isMe ? "Bạn" : "Hỗ trợ")} • {msg.SentAt:HH:mm dd/MM}",
+            Text = $"{(isMe ? "Bạn" : senderLabel)} • {msg.SentAt:HH:mm dd/MM}",
             Font = AppTheme.CaptionFont,
             ForeColor = isMe ? Color.FromArgb(224, 231, 255) : AppTheme.TextMuted,
             BackColor = bubble.SurfaceColor,
             AutoSize = true,
             Margin = new Padding(0, 4, 0, 0)
+            
         };
 
         var stack = new FlowLayoutPanel

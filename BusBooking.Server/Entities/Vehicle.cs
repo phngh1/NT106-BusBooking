@@ -31,7 +31,7 @@ public class Vehicle
     [Required, MaxLength(30)]
     public string Status { get; set; } = VehicleStatuses.Active;
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public VehicleType VehicleType { get; set; } = null!;
@@ -49,7 +49,7 @@ public class MaintenanceSchedule
     [MaxLength(255)]
     public string? Note { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public Vehicle Vehicle { get; set; } = null!;

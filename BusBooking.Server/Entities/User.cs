@@ -25,7 +25,7 @@ public class User
     [Required, MaxLength(20)]
     public string Status { get; set; } = AccountStatuses.Active;
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public ICollection<Trip> DrivenTrips { get; set; } = new List<Trip>();

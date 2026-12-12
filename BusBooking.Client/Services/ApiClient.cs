@@ -1,13 +1,12 @@
-﻿using System;
+﻿using System.Text.Json;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Text.Json;
 using BusBooking.Shared.Models;
-
 namespace BusBooking.Client.Services
 {
     ///<summary>
@@ -16,9 +15,29 @@ namespace BusBooking.Client.Services
     public static class ApiClient
     {
         private static readonly HttpClient _httpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20) };
-        private static readonly HttpClient _externalHttpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20)};
+        private static readonly HttpClient _externalHttpClient = new HttpClient() { Timeout = TimeSpan.FromSeconds(20) };
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions() { PropertyNameCaseInsensitive = true };
-        public static string BaseUrl { get; set; } = "http://localhost:5000";
+        public static string BaseUrl { get; set; } = LoadBaseUrl();
+
+        private static string LoadBaseUrl()
+        {
+            try
+            {
+                string configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+                if (!File.Exists(configPath)) return "http://localhost:5000";
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(configPath));
+                if (doc.RootElement.TryGetProperty("ApiBaseUrl", out var prop))
+                {
+                    string? url = prop.GetString()?.Trim().TrimEnd('/');
+                    if (!string.IsNullOrWhiteSpace(url)) return url;
+                }
+            }
+            catch
+            {
+            }
+            return "http://localhost:5000";
+        }
         public static string? Token { get; set; }
 
         public static Task<ApiResponse<T>> GetAsync<T>(string url) => SendAsync<T>(HttpMethod.Get, url);
