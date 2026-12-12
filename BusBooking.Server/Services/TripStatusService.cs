@@ -36,7 +36,8 @@ public static class TripStatusService
 
         await db.Vehicles
             .Where(v => v.Status == VehicleStatuses.Active
-                        && db.MaintenanceSchedules.Any(m => m.VehicleId == v.Id && m.StartDate <= today && m.EndDate >= today))
+                        && db.MaintenanceSchedules.Any(m => m.VehicleId == v.Id && m.StartDate <= today && m.EndDate >= today)
+                        && !db.Trips.Any(t => t.VehicleId == v.Id && t.Status == TripStatuses.Running))
             .ExecuteUpdateAsync(s => s.SetProperty(v => v.Status, VehicleStatuses.Maintenance), ct);
     }
 }

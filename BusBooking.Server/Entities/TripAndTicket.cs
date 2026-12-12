@@ -23,7 +23,7 @@ public class Trip
     [Required, MaxLength(30)]
     public string Status { get; set; } = TripStatuses.Upcoming;
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public Route Route { get; set; } = null!;
@@ -100,7 +100,7 @@ public class Ticket
 
     public long? PaymentTransId { get; set; }
     public DateTime? PaidAt { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Thông tin hủy vé (nhân viên hủy tại quầy hoặc hủy theo chuyến). Lưu tên người hủy dạng
     // "ảnh chụp" để vẫn tra được kể cả khi tài khoản đó bị đổi tên/khóa sau này.

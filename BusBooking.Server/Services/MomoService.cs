@@ -42,9 +42,9 @@ public class MomoService : IMomoService
         _logger = logger;
     }
 
-    public string PartnerCode => _configuration["Momo:PartnerCode"] ?? DefaultPartnerCode;
-    private string AccessKey => _configuration["Momo:AccessKey"] ?? DefaultAccessKey;
-    private string SecretKey => _configuration["Momo:SecretKey"] ?? DefaultSecretKey;
+    public string PartnerCode => string.IsNullOrWhiteSpace(_configuration["Momo:PartnerCode"]) ? DefaultPartnerCode : _configuration["Momo:PartnerCode"]!.Trim();
+    private string AccessKey => string.IsNullOrWhiteSpace(_configuration["Momo:AccessKey"]) ? DefaultAccessKey : _configuration["Momo:AccessKey"]!.Trim();
+    private string SecretKey => string.IsNullOrWhiteSpace(_configuration["Momo:SecretKey"]) ? DefaultSecretKey : _configuration["Momo:SecretKey"]!.Trim();
     private string Endpoint => _configuration["Momo:Endpoint"] ?? "https://test-payment.momo.vn/v2/gateway/api/create";
     private string RequestType => string.IsNullOrWhiteSpace(_configuration["Momo:RequestType"]) ? "captureWallet" : _configuration["Momo:RequestType"]!.Trim();
     private bool CallLiveApi => _configuration.GetValue("Momo:CallLiveApi", false);
@@ -96,7 +96,6 @@ public class MomoService : IMomoService
         {
             string mockPayUrl = $"https://test-payment.momo.vn/v2/gateway/pay?t={signature[..16]}&orderId={Uri.EscapeDataString(orderId)}";
             string qrPayload = $"2|99|{PartnerCode}|MoMo|{orderId}|0|0|{amount}|{orderInfo}";
-            string mockQrUrl = $"https://api.qrserver.com/v1/create-qr-code/?size=250x250&data={Uri.EscapeDataString(qrPayload)}";
 
             _logger.LogInformation("MoMo local sandbox mode: tạo giao dịch OrderId={OrderId}, Amount={Amount}, Signature={Signature}", orderId, amount, signature);
 
@@ -105,7 +104,7 @@ public class MomoService : IMomoService
                 Provider = "MoMo",
                 OrderId = orderId,
                 PayUrl = mockPayUrl,
-                QrCodeUrl = mockQrUrl
+                QrCodeUrl = qrPayload
             }, string.Empty);
         }
 
@@ -115,7 +114,11 @@ public class MomoService : IMomoService
         {
             return (false, null, "Chưa cấu hình Momo:PartnerCode, Momo:AccessKey hoặc Momo:SecretKey thật để gọi cổng MoMo.");
         }
-
+        if (ipnUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase) ||
+            ipnUrl.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, null, "Khi bật Momo:CallLiveApi = true, vui lòng cấu hình Momo:PublicBaseUrl bằng domain HTTPS công khai (vd: ngrok) để MoMo có thể gửi IPN.");
+        }
         try
         {
             var payload = new
@@ -131,6 +134,7 @@ public class MomoService : IMomoService
                 ipnUrl,
                 lang = "vi",
                 extraData,
+
                 requestType,
                 signature
             };
@@ -165,7 +169,7 @@ public class MomoService : IMomoService
             string qrCodeUrl = root.TryGetProperty("qrCodeUrl", out var qUrl) ? qUrl.GetString() ?? string.Empty : string.Empty;
             if (string.IsNullOrWhiteSpace(qrCodeUrl) && !string.IsNullOrWhiteSpace(payUrl))
             {
-                qrCodeUrl = $"https://api.qrserver.com/v1/create-qr-code/?size=250x250&data={Uri.EscapeDataString(payUrl)}";
+                qrCodeUrl = payUrl;
             }
 
             return (true, new PaymentInfoDto

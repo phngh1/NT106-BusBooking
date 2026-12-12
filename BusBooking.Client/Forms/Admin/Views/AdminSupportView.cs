@@ -230,7 +230,7 @@ public class formNoiDungHoTro : UserControl
         bool isMe = string.Equals(msg.SenderRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(msg.SenderRole, UserRoles.Support, StringComparison.OrdinalIgnoreCase);
         int rowW = Math.Max(420, _flowMessages.ClientSize.Width - 36);
-        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW));
+        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW, "Khách hàng"));
     }
 
     public void AppendRealtimeMessage(SupportMessageDto msg)

@@ -9,7 +9,7 @@ namespace BusBooking.Client.Forms.Customer;
 
 public class frmTicketDetail : Form
 {
-    private readonly ModernButton _btnSimulatePaid;
+    private readonly ModernButton? _btnSimulatePaid = null;
 
     public bool PaymentUpdated { get; private set; }
 
@@ -63,7 +63,11 @@ public class frmTicketDetail : Form
             Location = new Point(26, 20)
         };
 
-        var badge = new BadgeLabel { Location = new Point(340, 22) };
+        var badge = new BadgeLabel
+        {
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(340, 22)
+        };
         badge.SetSemanticStatus(detail.Status);
 
         var picQr = new PictureBox
@@ -123,7 +127,25 @@ public class frmTicketDetail : Form
             Enabled = detail.OrderId.HasValue && detail.Status == TicketStatuses.PendingPayment
         };
         _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge);
+        card.Controls.Add(_btnSimulatePaid);
 
+        void OnPaymentConfirmed(PaymentConfirmedEventDto evt)
+        {
+            if (detail.OrderId.HasValue && evt.OrderId == detail.OrderId.Value && evt.Status == TicketStatuses.Paid)
+            {
+                SignalRService.SafeInvoke(this, () =>
+                {
+                    detail.Status = evt.Status;
+                    PaymentUpdated = true;
+                    badge.SetSemanticStatus(detail.Status);
+                    _btnSimulatePaid?.SetLoading(false);
+                    if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
+                });
+            }
+        }
+        SignalRService.Instance.PaymentConfirmed += OnPaymentConfirmed;
+        FormClosed += (_, _) => SignalRService.Instance.PaymentConfirmed -= OnPaymentConfirmed;
+        
         var btnClose = new ModernButton
         {
             Text = "Đóng",
@@ -160,4 +182,5 @@ public class frmTicketDetail : Form
             UiHelper.ShowInfo("Thanh toán thành công.", this);
         }, this);
     }
+
 }

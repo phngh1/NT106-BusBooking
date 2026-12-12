@@ -73,9 +73,11 @@ public class SupportHub : Hub
             return;
 
         // Kết nối mở trước khi tài khoản bị khóa vẫn còn sống: kiểm tra lại trạng thái mỗi lần gửi.
-        bool isActive = await _db.Users.AsNoTracking()
-            .AnyAsync(u => u.Id == userId && u.Status == AccountStatuses.Active);
-        if (!isActive)
+        var sender = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == userId && u.Status == AccountStatuses.Active)
+            .Select(u => new { u.FullName })
+            .FirstOrDefaultAsync();
+        if (sender == null)
         {
             Context.Abort();
             return;
@@ -115,7 +117,8 @@ public class SupportHub : Hub
             // Ngăn khách hàng gửi tin nhắn vào ticket của người khác
             return;
         }
-
+        if (ticket.Status == SupportTicketStatuses.Resolved)
+            return;
         var message = new SupportMessage
         {
             SupportTicketId = ticket.Id,
@@ -135,7 +138,7 @@ public class SupportHub : Hub
         else
         {
             ticket.Status = SupportTicketStatuses.WaitingCustomer;
-            ticket.HandlerId = userId;
+            ticket.HandlerId ??= userId;
         }
 
         await _db.SaveChangesAsync();
@@ -145,6 +148,7 @@ public class SupportHub : Hub
             Id = message.Id,
             TicketId = ticket.Id,
             SenderId = message.SenderId,
+            SenderName = sender.FullName,
             SenderRole = message.SenderRole,
             Content = message.Content,
             SentAt = message.SentAt

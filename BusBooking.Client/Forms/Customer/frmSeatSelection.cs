@@ -5,7 +5,6 @@ using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Enums;
 using FontAwesome.Sharp;
-using System.Windows.Forms.Design;
 
 namespace BusBooking.Client.Forms.Customer;
 
@@ -21,7 +20,7 @@ public class frmSeatSelection : Form
     private readonly Label _lblSelectedSeatSummary;
     private readonly Label _lblTotalFare;
     private readonly ModernButton _btnBook;
-
+    private bool _isClosingCleanly;
     private List<TripSeatDto> _selectedSeats = new(); // Cap nhat danh sach dong
     private bool _isLoadingSeats;
     private bool _reloadSeatsQueued;
@@ -102,11 +101,17 @@ public class frmSeatSelection : Form
             await LoadSeatsAsync();
         };
 
-        FormClosed += (_, _) =>
+        FormClosing += async (_, e) =>
         {
+            if (_isClosingCleanly) return;
+            e.Cancel = true;
+
             SignalRService.Instance.SeatsChanged -= OnSeatsChanged;
             SignalRService.Instance.ConnectionStateChanged -= OnSignalRStateChanged;
-            _ = LeaveAndReleaseOnCloseAsync();
+            await LeaveAndReleaseOnCloseAsync();
+
+            _isClosingCleanly = true;
+            Close();
         };
         // Bottom fixed checkout bar
         var pnlBottom = new DoubleBufferedPanel
@@ -239,7 +244,7 @@ public class frmSeatSelection : Form
         {
             Location = new Point(20, y + 20),
             Size = new Size(342, 40),
-            Icon = IconChar.Headset,
+            Icon = IconChar.Phone,
             PlaceholderText = "090xxxxxxx",
             Text = SessionManager.CurrentUser?.Phone ?? string.Empty
         };

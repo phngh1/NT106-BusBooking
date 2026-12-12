@@ -110,7 +110,7 @@ builder.Services.AddAuthentication(options =>
                 context.Fail("Token đã bị thu hồi sau khi đăng xuất");
                 return;
             }
-
+    
             // Token vẫn còn hạn nhưng tài khoản đã bị khóa (hoặc không còn tồn tại) thì chặn ngay,
             // không đợi token hết hạn 24 giờ. Áp dụng cho cả REST API lẫn kết nối SignalR.
             string? rawId = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
@@ -167,6 +167,7 @@ builder.Services.AddSignalR()
     });
 
 // 5. CORS
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -174,7 +175,14 @@ builder.Services.AddCors(options =>
         policy.AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials()
-              .SetIsOriginAllowed(_ => true);
+              .SetIsOriginAllowed(origin =>
+              {
+                  if (allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
+                      return true;
+                  return builder.Environment.IsDevelopment()
+                         && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+                         && (uri.Host == "localhost" || uri.Host == "127.0.0.1");
+              });
     });
 });
 

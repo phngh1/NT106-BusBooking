@@ -18,7 +18,7 @@ public class Notification
     public string Content { get; set; } = string.Empty;
 
     public bool IsRead { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public User User { get; set; } = null!;
@@ -36,8 +36,8 @@ public class SupportTicket
     public string Status { get; set; } = SupportTicketStatuses.Pending;
 
     public int? HandlerId { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public User Customer { get; set; } = null!;
@@ -57,7 +57,7 @@ public class SupportMessage
     [Required]
     public string Content { get; set; } = string.Empty;
 
-    public DateTime SentAt { get; set; } = DateTime.UtcNow;
+    public DateTime SentAt { get; set; } = DateTime.Now;
 
     // Navigation properties
     public SupportTicket SupportTicket { get; set; } = null!;

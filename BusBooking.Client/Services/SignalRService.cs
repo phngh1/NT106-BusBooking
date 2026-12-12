@@ -86,15 +86,20 @@ public sealed class SignalRService
         }
 
     }
-    public async Task<bool> SendMessageAsync(int ticketId, string conntent)
+    public async Task<bool> SendMessageAsync(int ticketId, string content)
     {
         if (_connection == null || _connection.State != HubConnectionState.Connected)
+            return false;
+
+        try
+        {
+            await _connection.InvokeAsync("SendMessage", ticketId, content);
+            return true;
+        }
+        catch
         {
             return false;
         }
-        await _connection.InvokeAsync("SendMessage", ticketId, conntent);
-        return true;
-
     }
     public static void SafeInvoke(Control? control, Action action)
     {
@@ -126,13 +131,19 @@ public sealed class SignalRService
     public async Task JoinTripAsync(int tripId)
     {
         if (_connection?.State == HubConnectionState.Connected && tripId > 0)
-            await _connection.InvokeAsync("JoinTrip", tripId);
+        {
+            try { await _connection.InvokeAsync("JoinTrip", tripId); }
+            catch { }
+        }
     }
 
     public async Task LeaveTripAsync(int tripId)
     {
         if (_connection?.State == HubConnectionState.Connected && tripId > 0)
-            await _connection.InvokeAsync("LeaveTrip", tripId);
+        {
+            try { await _connection.InvokeAsync("LeaveTrip", tripId); }
+            catch { }
+        }
     }
 }
 

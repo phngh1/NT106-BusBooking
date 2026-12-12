@@ -215,6 +215,7 @@ public class frmLogin : Form
         pnlRight.Controls.Add(card);
         Controls.Add(pnlRight);
         Controls.Add(pnlHero);
+        AcceptButton = _btnLogin;
     }
 
     private sealed class GradientHeroPanel : DoubleBufferedPanel

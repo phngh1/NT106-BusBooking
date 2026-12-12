@@ -186,22 +186,26 @@ public class formQuanLyXe : Form
         split.Controls.Add(vehicleCard, 0, 0);
         split.Controls.Add(maintCard, 0, 1);
         Controls.Add(split);
+        if (SessionManager.CurrentUser?.Role != UserRoles.Admin)
+        {
+            _btnAddVehicle.Visible = false;
+            _btnEditVehicle.Visible = false;
+        }
     }
 
     public async Task LoadAsync()
     {
-        string plate = _txtPlate.Text?.Trim() ?? "";
-        string status;
-        if (_cbStatus.SelectedIndex > 0)
-        {
-            status = _cbStatus.SelectedItem.ToString();
-        }
-        else
-        {
-            status = "";
-        }
+        var queryParams = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_txtPlate.Text))
+            queryParams.Add($"licensePlate={Uri.EscapeDataString(_txtPlate.Text.Trim())}");
 
-        var vehicleRes = await ApiClient.GetAsync<PagedResult<AdminVehicleDto>>("api/admin/vehicles");
+        if (_cbStatus.SelectedIndex > 0 && _cbStatus.SelectedItem != null)
+            queryParams.Add($"status={Uri.EscapeDataString(_cbStatus.SelectedItem.ToString()!)}");
+
+        string vehicleUrl = "api/admin/vehicles";
+        if (queryParams.Count > 0) vehicleUrl += "?" + string.Join("&", queryParams);
+
+        var vehicleRes = await ApiClient.GetAsync<PagedResult<AdminVehicleDto>>(vehicleUrl);
         if (vehicleRes.Success && vehicleRes.Data != null)
         {
             _dgvVehicles.DataSource = vehicleRes.Data.Items;
@@ -216,7 +220,6 @@ public class formQuanLyXe : Form
         if (maintRes.Success && maintRes.Data != null)
         {
             _dgvMaintenance.DataSource = maintRes.Data.Schedules;
-            _dgvMaintenance.DataSource = maintRes.Data.Schedules;
             if (_dgvMaintenance.Columns["Id"] != null) _dgvMaintenance.Columns["Id"].Visible = false;
             if (_dgvMaintenance.Columns["VehicleId"] != null) _dgvMaintenance.Columns["VehicleId"].Visible = false;
             if (_dgvMaintenance.Columns["LicensePlate"] != null) _dgvMaintenance.Columns["LicensePlate"].HeaderText = "Biển số xe";
@@ -228,6 +231,8 @@ public class formQuanLyXe : Form
 
     private async Task EditSelectedAsync()
     {
+        if (SessionManager.CurrentUser?.Role != UserRoles.Admin)
+            return;
         if (_dgvVehicles.CurrentRow?.DataBoundItem is not AdminVehicleDto vehicle)
         {
             UiHelper.ShowError("Chọn xe để sửa.", FindForm());

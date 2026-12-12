@@ -40,9 +40,12 @@ public class formGhe : Form
             Padding = new Padding(18, 12, 18, 12)
         };
 
-        string seatHint = SessionManager.CurrentUser?.Role == UserRoles.Staff
-            ? "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (CHẾ ĐỘ CHỈ XEM)"
-            : "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (NHẤN GHẾ TRỐNG ĐỂ ĐẶT VÉ TẠI QUẦY)";
+        bool canBookAtCounter = SessionManager.CurrentUser?.Role == UserRoles.Admin ||
+                                SessionManager.CurrentUser?.Role == UserRoles.Support;
+
+        string seatHint = canBookAtCounter
+            ? "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (NHẤN GHẾ TRỐNG ĐỂ ĐẶT VÉ TẠI QUẦY)"
+            : "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (CHẾ ĐỘ CHỈ XEM)";
         topCard.Controls.Add(UiHelper.CreateFieldLabel(seatHint, 18, 12));
         _cbTrip = UiHelper.CreateStyledComboBox(18, 36, 460);
         _cbTrip.SelectedIndexChanged += async (_, _) =>
@@ -83,7 +86,7 @@ public class formGhe : Form
         _chassis = new BusChassisControl { Dock = DockStyle.Fill };
         _chassis.SeatSelected += async (_, seat) =>
         {
-            if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+            if (!canBookAtCounter)
                 return;
 
             if (_currentTripId <= 0 || seat.Status != SeatStatuses.Available)
@@ -104,6 +107,15 @@ public class formGhe : Form
         Controls.Add(topCard);
 
         Load += async (_, _) => await LoadAsync();
+        SignalRService.Instance.SeatsChanged += OnSeatsChanged;
+        SignalRService.Instance.ConnectionStateChanged += OnSignalRStateChanged;
+        Disposed += (_, _) =>
+        {
+            SignalRService.Instance.SeatsChanged -= OnSeatsChanged;
+            SignalRService.Instance.ConnectionStateChanged -= OnSignalRStateChanged;
+            if (_currentTripId > 0)
+                _ = SignalRService.Instance.LeaveTripAsync(_currentTripId);
+        };
     }
 
     public async Task LoadAsync(int? focusTripId = null)
@@ -137,7 +149,11 @@ public class formGhe : Form
 
     private async Task LoadTripSeatsAsync(int tripId)
     {
+        if (_currentTripId > 0 && _currentTripId != tripId)
+            await SignalRService.Instance.LeaveTripAsync(_currentTripId);
+
         _currentTripId = tripId;
+        await SignalRService.Instance.JoinTripAsync(tripId);
 
         var res = await ApiClient.GetAsync<AdminTripSeatsResponseData>($"api/admin/trips/{tripId}/seats");
         if (!res.Success || res.Data == null)
@@ -147,6 +163,18 @@ public class formGhe : Form
         }
 
         _chassis.BindSeats(res.Data.Seats);
+    }
+
+    private void OnSeatsChanged(int tripId)
+    {
+        if (tripId == _currentTripId)
+            SignalRService.SafeInvoke(this, () => _ = LoadTripSeatsAsync(tripId));
+    }
+
+    private void OnSignalRStateChanged(bool connected)
+    {
+        if (connected && _currentTripId > 0)
+            _ = SignalRService.Instance.JoinTripAsync(_currentTripId);
     }
 
     private sealed record TripSelectOption(int TripId, string Display);

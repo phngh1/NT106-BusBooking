@@ -23,11 +23,6 @@ public static class BookingCodeHelper
     /// Sắp xếp tăng dần để mọi giao dịch luôn khóa ghế theo cùng một thứ tự (tránh deadlock khi
     /// hai người cùng giữ các ghế chồng lên nhau).
     /// </summary>
-    public static List<int> NormalizeSeatIds(IEnumerable<int>? seatIds, int legacySeatId)
-    {
-        var list = (seatIds ?? Enumerable.Empty<int>()).Where(id => id > 0).Distinct().OrderBy(id => id).ToList();
-        if (list.Count == 0 && legacySeatId > 0)
-            list.Add(legacySeatId);
-        return list;
-    }
+    public static List<int> NormalizeSeatIds(IEnumerable<int>? seatIds)
+        => (seatIds ?? Enumerable.Empty<int>()).Where(id => id > 0).Distinct().OrderBy(id => id).ToList();
 }

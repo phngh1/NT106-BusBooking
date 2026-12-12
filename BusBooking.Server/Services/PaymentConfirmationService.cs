@@ -78,7 +78,8 @@ public class PaymentConfirmationService : IPaymentConfirmationService
             return (IpnProcessOutcome.OrderNotFound, "Không tìm thấy đơn hàng ứng với orderId");
         }
 
-        if ((long)orderInfo.TotalAmount != ipn.Amount)
+        long expectedAmount = (long)decimal.Round(orderInfo.TotalAmount, 0, MidpointRounding.AwayFromZero);
+        if (expectedAmount != ipn.Amount)
         {
             return (IpnProcessOutcome.InvalidSignatureOrData, "Số tiền thanh toán không khớp với giá trị đơn hàng");
         }
@@ -104,6 +105,11 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         {
             if (orderInfo.Status == TicketStatuses.Cancelled)
             {
+                await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE Orders
+                    SET [PaymentMethod] = {PaymentMethods.MoMo}, [PaymentTransId] = {ipn.TransId}
+                    WHERE [Id] = {orderInfo.Id} AND [PaymentTransId] IS NULL", ct);
+
                 return (IpnProcessOutcome.InvalidSignatureOrData, "Đơn hàng đã bị hủy trước khi nhận IPN");
             }
 
@@ -130,6 +136,14 @@ public class PaymentConfirmationService : IPaymentConfirmationService
 
                 if (currentStatus == TicketStatuses.Paid)
                     return (IpnProcessOutcome.Success, "Giao dịch đã được ghi nhận trước đó");
+
+                // Bổ sung đoạn này để lưu lại mã giao dịch MoMo phục vụ hoàn tiền:
+                await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE Orders
+                    SET [PaymentMethod] = {PaymentMethods.MoMo},
+                        [PaymentTransId] = {ipn.TransId}
+                    WHERE [Id] = {orderInfo.Id}
+                    AND [PaymentTransId] IS NULL", ct);
 
                 return (IpnProcessOutcome.InvalidSignatureOrData, "Đơn hàng đã bị hủy trước khi nhận IPN");
             }

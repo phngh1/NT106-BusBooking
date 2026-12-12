@@ -17,7 +17,6 @@ namespace BusBooking.Client.Forms.Admin.Views;
 public class formQuanLyVe : Form
 {
     private readonly ModernTextBox _txtCode;
-    private readonly ComboBox _cbTrip;
     private readonly ComboBox _cbStatus;
     private readonly ModernButton _btnSearch;
     private readonly ModernButton _btnDetail;
@@ -137,7 +136,9 @@ public class formQuanLyVe : Form
         card.Controls.Add(toolbar);
         Controls.Add(card);
 
-        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        bool canManageTickets = SessionManager.CurrentUser?.Role == UserRoles.Admin ||
+                        SessionManager.CurrentUser?.Role == UserRoles.Support;
+        if (!canManageTickets)
         {
             btnCancel.Visible = false;
             _btnCounterBook.Visible = false;

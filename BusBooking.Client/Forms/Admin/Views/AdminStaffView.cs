@@ -6,7 +6,6 @@ using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Enums;
 using FontAwesome.Sharp;
-using System.Windows.Forms.Design;
 
 namespace BusBooking.Client.Forms.Admin.Views;
 
@@ -188,7 +187,7 @@ public class formQuanLyTruyCap : Form
         split.Controls.Add(permCard, 0, 1);
         Controls.Add(split);
 
-        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        if (SessionManager.CurrentUser?.Role != UserRoles.Admin)
         {
             _btnAdd.Visible = false;
             _btnUnlock.Visible = false;
@@ -271,19 +270,8 @@ public class formQuanLyTruyCap : Form
     private async Task AddStaffAsync()
     {
         using var dlg = new frmAddStaff();
-        if (dlg.ShowDialog(FindForm()) != DialogResult.OK)
-            return;
-
-        var req = dlg.RequestData;
-        var res = await ApiClient.PostAsync<StaffAccountDto>("api/admin/staff-accounts", req);
-        if (!res.Success)
-        {
-            UiHelper.ShowError(res.Message, FindForm());
-            return;
-        }
-
-        UiHelper.ShowInfo($"Đã thêm nhân viên {req.Email}.", FindForm());
-        await LoadAsync();
+        if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+            await LoadAsync();
     }
 
     private async Task UnlockSelectedAsync()

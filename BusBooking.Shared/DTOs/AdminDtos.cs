@@ -266,7 +266,6 @@ public class CounterBookingRequest
     public List<int> SeatIds { get; set; } = new();
 
     /// <summary>Giữ để tương thích ngược: dùng khi SeatIds rỗng.</summary>
-    public int SeatId { get; set; }
     public string PassengerName { get; set; } = string.Empty;
     public string PassengerPhone { get; set; } = string.Empty;
     public string? PassengerEmail { get; set; }

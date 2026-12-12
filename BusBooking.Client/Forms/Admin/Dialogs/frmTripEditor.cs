@@ -130,7 +130,7 @@ public class frmTripEditor : Form
         Controls.Add(card);
         Load += async (_, _) => await LoadOptionsAndDetailAsync();
 
-        if (SessionManager.CurrentUser?.Role == UserRoles.Staff)
+        if (SessionManager.CurrentUser?.Role != UserRoles.Admin)
         {
             Text = "Chi tiết chuyến xe";
             _btnSave.Visible = false;

@@ -4,7 +4,6 @@ using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
 using BusBooking.Shared.DTOs;
 using FontAwesome.Sharp;
-using System.Runtime.CompilerServices;
 
 namespace BusBooking.Client.Forms.Auth;
 
@@ -95,7 +94,8 @@ public class frmForgotPassword : Form
             ForeColor = AppTheme.TextSecondary,
             BackColor = AppTheme.CardSurface,
             AutoSize = true,
-            Location = new Point(26, 52)
+            Location = new Point(26, 52),
+            MaximumSize = new Size(390, 0)
         };
         card.Controls.AddRange(new Control[]
         {
@@ -135,7 +135,7 @@ public class frmForgotPassword : Form
         }, this);
     }
     private async Task VerifyOtpAsync()
-    { 
+    {
         string email = _txtEmail.Text.Trim();
         string otp = _txtOtp.Text.Trim();
 
