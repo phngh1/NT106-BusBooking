@@ -24,10 +24,10 @@ namespace BusBooking.Client.Services
             #if DEBUG
                 string configFileName = "appsettings.Development.json";
                 string fallbackUrl = "http://localhost:5000";
-            #else
+#else
                 string configFileName = "appsettings.json";
-                string fallbackUrl = "https://busbooking.azurewebsites.net";
-            #endif
+                string fallbackUrl = "https://busbooking-h8b8b2b4embvgqe8.eastasia-01.azurewebsites.net";
+#endif
             try
             {
                 string configPath = Path.Combine(AppContext.BaseDirectory, configFileName);
