@@ -199,6 +199,10 @@ public class frmPaymentQR : Form
             Size = new Size(238, 40)
         };
         _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(); // goi ham gia de mo phong thanh toan
+#if !DEBUG
+        _btnSimulatePaid.Visible = false;
+        _btnSimulatePaid.Enabled = false;
+#endif
         // Check trang thai thanh toan
         _btnCheckStatus = new ModernButton
         {
@@ -209,8 +213,13 @@ public class frmPaymentQR : Form
             ForeColor = AppTheme.Primary,
             BorderColor = AppTheme.Primary,
             BorderWidth = 1,
+#if DEBUG
             Location = new Point(278, 502),
             Size = new Size(238, 40)
+#else
+            Location = new Point(120, 502),
+            Size = new Size(300, 40)
+#endif
         };
         _btnCheckStatus.Click += async (_, _) => await CheckPaymentStatusAsync();
 

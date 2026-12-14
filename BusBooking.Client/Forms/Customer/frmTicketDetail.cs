@@ -131,7 +131,11 @@ public class frmTicketDetail : Form
         AddInfo("Tổng tiền", $"{AppTheme.FormatVnd(detail.TotalAmount)}", AppTheme.Accent);
 
         bool isCounterStaff = SessionManager.IsInRole(UserRoles.Staff, UserRoles.Admin);
+#if DEBUG
         bool canConfirmPayment = SessionManager.IsInRole(UserRoles.Customer, UserRoles.Staff, UserRoles.Admin);
+#else
+        bool canConfirmPayment = false;
+#endif
         bool canPayPending = detail.OrderId.HasValue && detail.Status == TicketStatuses.PendingPayment;
 
         ModernButton? btnCashConfirm = null;

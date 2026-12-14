@@ -98,11 +98,17 @@ public class PaymentsController : ControllerBase
         return Ok(new { success = true });
     }
 
-    // POST /api/payments/simulate/{orderId}: Giả lập xác nhận thanh toán thành công (dùng khi test/demo)
+    // POST /api/payments/simulate/{orderId}: Giả lập xác nhận thanh toán thành công (chỉ bật ở Development/Local)
     [HttpPost("simulate/{orderId:int}")]
     [Authorize(Roles = $"{UserRoles.Customer},{UserRoles.Staff},{UserRoles.Admin}")]
-    public async Task<IActionResult> SimulatePaymentSuccess(int orderId, CancellationToken ct)
+    public async Task<IActionResult> SimulatePaymentSuccess(
+        int orderId,
+        [FromServices] IWebHostEnvironment env,
+        CancellationToken ct)
     {
+        if (!env.IsDevelopment())
+            return NotFound(ApiResponse.Fail("Chức năng giả lập thanh toán đã tắt trên môi trường Production"));
+
         if (!User.TryGetUserId(out int userId))
             return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
 
