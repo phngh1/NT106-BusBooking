@@ -25,6 +25,7 @@ Code đã được cấu hình sẵn để khi `push` lên nhánh `main`, GitHub
 | `VietQr__Template` | `compact2` | Tùy chọn | Mặc định trong `appsettings.json` là `compact2` |
 | `VietQr__Enabled` | `true` | Tùy chọn | Mặc định trong `appsettings.json` là `true` |
 | `SePay__ApiKey` | API Key lấy từ trang quản trị SePay | ✅ | Dùng xác thực webhook (`Authorization: Apikey <key>`) |
+| `WEBSITE_TIME_ZONE` | `SE Asia Standard Time` | ✅ | Đồng bộ `DateTime.Now` trên Azure App Service theo giờ Việt Nam (`UTC+7`), tránh lệch 7 tiếng so với Client |
 
 > **Dọn biến cũ:** Tích hợp MoMo đã được gỡ bỏ khỏi source code. Nếu trên Azure Portal còn các biến `Momo__*` cũ, có thể xóa đi cho gọn.
 

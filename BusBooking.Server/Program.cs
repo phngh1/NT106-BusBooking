@@ -346,6 +346,25 @@ if (autoInit)
                     logger.LogInformation("Đã khởi tạo tài khoản Admin gốc: {Email}", adminEmail);
                 }
             }
+            if (!await db.VehicleTypes.AnyAsync())
+            {
+                db.VehicleTypes.AddRange(
+                    new VehicleType
+                    {
+                        Name = "Giường nằm 40 chỗ",
+                        SeatCount = 40,
+                        Description = "Xe giường nằm 2 tầng cao cấp, điều hòa, wifi, cổng sạc USB"
+                    },
+                    new VehicleType
+                    {
+                        Name = "Limousine 9 chỗ",
+                        SeatCount = 9,
+                        Description = "Xe Limousine VIP 9 ghế massage hạng thương gia"
+                    });
+                await db.SaveChangesAsync();
+                logger.LogInformation("Đã khởi tạo danh mục loại xe mặc định.");
+            }
+
             logger.LogInformation("Database BusBookingDb đã sẵn sàng (chế độ Production - không nạp dữ liệu mẫu).");
         }
     }
