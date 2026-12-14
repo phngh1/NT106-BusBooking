@@ -1,3 +1,4 @@
+using System.Text;
 using BusBooking.Client.Controls;
 using BusBooking.Client.Forms.Admin.Dialogs;
 using BusBooking.Client.Forms.Customer;
@@ -123,9 +124,23 @@ public class formQuanLyVe : Form
         };
         btnCancel.Click += async (_, _) => await CancelSelectedAsync();
 
+        var btnExport = new ModernButton
+        {
+            Text = "Xuất Excel",
+            Icon = IconChar.FileExcel,
+            IconSize = 13,
+            FillColor = AppTheme.SuccessBg,
+            HoverColor = Color.FromArgb(209, 250, 229),
+            ForeColor = AppTheme.SuccessFg,
+            Size = new Size(120, 38),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(toolbar.Width - 570, 9)
+        };
+        btnExport.Click += (_, _) => ExportCsv();
+
         toolbar.Controls.AddRange(new Control[]
         {
-           _txtCode, _cbStatus, _btnSearch, btnCancel, _btnDetail, _btnCounterBook
+           _txtCode, _cbStatus, _btnSearch, btnExport, btnCancel, _btnDetail, _btnCounterBook
         });
 
         _dgv = new DataGridView { Dock = DockStyle.Fill };
@@ -136,8 +151,7 @@ public class formQuanLyVe : Form
         card.Controls.Add(toolbar);
         Controls.Add(card);
 
-        bool canManageTickets = SessionManager.CurrentUser?.Role == UserRoles.Admin ||
-                        SessionManager.CurrentUser?.Role == UserRoles.Support;
+        bool canManageTickets = SessionManager.IsInRole(UserRoles.Admin, UserRoles.Support, UserRoles.Staff);
         if (!canManageTickets)
         {
             btnCancel.Visible = false;
@@ -274,6 +288,66 @@ public class formQuanLyVe : Form
 
         using var dlg = new frmTicketDetail(res.Data);
         dlg.ShowDialog(FindForm());
+        if (dlg.PaymentUpdated)
+            await LoadAsync();
+    }
+
+    private void ExportCsv()
+    {
+        if (_dgv.DataSource is not IEnumerable<AdminTicketDto> source)
+        {
+            UiHelper.ShowError("Chưa có dữ liệu vé để xuất.", FindForm());
+            return;
+        }
+
+        var items = source.ToList();
+        if (items.Count == 0)
+        {
+            UiHelper.ShowError("Danh sách vé đang trống.", FindForm());
+            return;
+        }
+
+        using var sfd = new SaveFileDialog
+        {
+            Title = "Xuất danh sách vé ra Excel (CSV)",
+            Filter = "Excel CSV (*.csv)|*.csv",
+            FileName = $"DanhSachVe_{DateTime.Now:yyyyMMdd_HHmm}.csv"
+        };
+
+        if (sfd.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        try
+        {
+            static string EscapeCsv(string? value)
+            {
+                string s = value ?? string.Empty;
+                return s.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0
+                    ? $"\"{s.Replace("\"", "\"\"")}\""
+                    : s;
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("Mã vé,Mã chuyến,Hành khách,Ghế,Tổng tiền (VNĐ),Kênh bán,Trạng thái");
+            foreach (var item in items)
+            {
+                sb.AppendLine(string.Join(",",
+                    EscapeCsv(item.TicketCode),
+                    EscapeCsv(item.TripCode),
+                    EscapeCsv(item.PassengerName),
+                    EscapeCsv(item.SeatCode),
+                    item.TotalAmount.ToString("0"),
+                    EscapeCsv(item.Channel),
+                    EscapeCsv(item.Status)));
+            }
+
+            File.WriteAllText(sfd.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            UiHelper.ShowInfo($"Đã xuất {items.Count} vé ra file:\n{sfd.FileName}", FindForm());
+        }
+        catch (Exception ex)
+        {
+            UiHelper.ShowError($"Lỗi xuất file CSV: {ex.Message}", FindForm());
+        }
     }
 
     private sealed record TripFilterItem(int TripId, string Label);

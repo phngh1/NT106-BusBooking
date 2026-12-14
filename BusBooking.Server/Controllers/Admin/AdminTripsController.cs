@@ -430,7 +430,7 @@ public class AdminTripsController : ControllerBase
                 tk.CancelReason = $"Chuyến xe {trip.TripCode} bị hủy";
             }
 
-            // Hủy luôn các đơn hàng của chuyến (một đơn chỉ thuộc một chuyến), để thanh toán MoMo
+            // Hủy luôn các đơn hàng của chuyến (một đơn chỉ thuộc một chuyến), để thanh toán VietQR
             // đến muộn không thể "hồi sinh" vé của chuyến đã hủy.
             var tripOrders = await _db.Orders
                 .Where(o => o.TripId == trip.Id && o.Status != TicketStatuses.Cancelled)

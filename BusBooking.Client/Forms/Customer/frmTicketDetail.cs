@@ -1,3 +1,4 @@
+using System.Drawing.Printing;
 using BusBooking.Client.Controls;
 using BusBooking.Client.Helpers;
 using BusBooking.Client.Services;
@@ -16,6 +17,7 @@ public class frmTicketDetail : Form
     public frmTicketDetail(AdminTicketDetailDto detail) : this(new TicketDetailDto
     {
         TicketId = detail.TicketId,
+        OrderId = detail.OrderId,
         TicketCode = detail.TicketCode,
         Status = detail.Status,
         Trip = detail.Trip,
@@ -24,7 +26,7 @@ public class frmTicketDetail : Form
         PickupPoint = detail.PickupPoint,
         DropoffPoint = detail.DropoffPoint,
         TotalAmount = detail.TotalAmount,
-        PaymentMethod = $"Kênh: {detail.Channel}"
+        PaymentMethod = string.IsNullOrWhiteSpace(detail.PaymentMethod) ? $"Kênh: {detail.Channel}" : detail.PaymentMethod
     })
     {
     }
@@ -79,6 +81,19 @@ public class frmTicketDetail : Form
             Image = frmPaymentQR.GenerateQrBitmap($"TICKET:{detail.TicketCode}|SEAT:{detail.SeatCode}|TRIP:{detail.Trip.TripCode}")
         };
 
+        var btnPrint = new ModernButton
+        {
+            Text = "In vé / PDF",
+            Icon = FontAwesome.Sharp.IconChar.Print,
+            IconSize = 13,
+            FillColor = AppTheme.PrimarySoft,
+            HoverColor = Color.FromArgb(219, 234, 254),
+            ForeColor = AppTheme.Primary,
+            Location = new Point(346, 206),
+            Size = new Size(124, 34)
+        };
+        btnPrint.Click += (_, _) => PrintTicket(detail, picQr.Image);
+
         int y = 68;
         void AddInfo(string label, string value, Color? valueColor = null)
         {
@@ -115,18 +130,40 @@ public class frmTicketDetail : Form
         AddInfo("Điểm trả", detail.DropoffPoint);
         AddInfo("Tổng tiền", $"{AppTheme.FormatVnd(detail.TotalAmount)}", AppTheme.Accent);
 
+        bool isCounterStaff = SessionManager.IsInRole(UserRoles.Staff, UserRoles.Admin);
+        bool canPayPending = detail.OrderId.HasValue && detail.Status == TicketStatuses.PendingPayment;
+
+        ModernButton? btnCashConfirm = null;
+        if (isCounterStaff)
+        {
+            btnCashConfirm = new ModernButton
+            {
+                Text = "Thu tiền mặt",
+                Icon = FontAwesome.Sharp.IconChar.MoneyBillWave,
+                FillColor = AppTheme.Accent,
+                HoverColor = AppTheme.AccentHover,
+                ForeColor = Color.White,
+                Location = new Point(26, 424),
+                Size = new Size(146, 38),
+                Enabled = canPayPending
+            };
+            card.Controls.Add(btnCashConfirm);
+        }
+
         _btnSimulatePaid = new ModernButton
         {
             Text = "Xác nhận thanh toán",
             Icon = FontAwesome.Sharp.IconChar.CheckCircle,
-            FillColor = AppTheme.MomoBrand,
-            HoverColor = Color.FromArgb(131, 24, 67),
+            FillColor = AppTheme.VietQrBrand,
+            HoverColor = Color.FromArgb(17, 94, 89),
             ForeColor = Color.White,
-            Location = new Point(90, 424),
-            Size = new Size(250, 38),
-            Enabled = detail.OrderId.HasValue && detail.Status == TicketStatuses.PendingPayment
+            Location = new Point(isCounterStaff ? 180 : 90, 424),
+            Size = new Size(isCounterStaff ? 186 : 250, 38),
+            Enabled = canPayPending
         };
-        _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge);
+        _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge, btnCashConfirm);
+        if (btnCashConfirm != null)
+            btnCashConfirm.Click += async (_, _) => await ConfirmCashAsync(detail, badge, btnCashConfirm);
         card.Controls.Add(_btnSimulatePaid);
 
         void OnPaymentConfirmed(PaymentConfirmedEventDto evt)
@@ -140,6 +177,7 @@ public class frmTicketDetail : Form
                     badge.SetSemanticStatus(detail.Status);
                     _btnSimulatePaid?.SetLoading(false);
                     if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
+                    if (btnCashConfirm != null) btnCashConfirm.Enabled = false;
                 });
             }
         }
@@ -151,23 +189,93 @@ public class frmTicketDetail : Form
             Text = "Đóng",
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Location = new Point(350, 424),
-            Size = new Size(120, 38)
+            Location = new Point(isCounterStaff ? 374 : 350, 424),
+            Size = new Size(isCounterStaff ? 96 : 120, 38)
         };
         btnClose.Click += (_, _) => Close();
 
-        card.Controls.AddRange(new Control[] { lblCode, badge, picQr, _btnSimulatePaid, btnClose });
+        card.Controls.AddRange(new Control[] { lblCode, badge, picQr, btnPrint, btnClose });
         Controls.Add(card);
     }
 
-    private async Task SimulatePaymentAsync(TicketDetailDto detail, BadgeLabel badge)
+    private void PrintTicket(TicketDetailDto detail, Image? qrImage)
+    {
+        try
+        {
+            using var printDoc = new PrintDocument();
+            printDoc.DocumentName = $"VeXe_{detail.TicketCode}";
+            printDoc.PrintPage += (_, e) =>
+            {
+                if (e.Graphics == null) return;
+                var g = e.Graphics;
+                int left = e.MarginBounds.Left;
+                int top = e.MarginBounds.Top;
+                int width = Math.Min(e.MarginBounds.Width, 620);
+
+                using var titleFont = new Font("Segoe UI", 16, FontStyle.Bold);
+                using var subFont = new Font("Segoe UI", 11, FontStyle.Bold);
+                using var labelFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+                using var valueFont = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+                using var primaryBrush = new SolidBrush(Color.FromArgb(55, 48, 163));
+                using var textBrush = new SolidBrush(Color.FromArgb(15, 23, 42));
+                using var mutedBrush = new SolidBrush(Color.FromArgb(100, 116, 139));
+                using var borderPen = new Pen(Color.FromArgb(203, 213, 225), 1.5f);
+
+                g.DrawRectangle(borderPen, left, top, width, 460);
+
+                int y = top + 20;
+                g.DrawString("NHÀ XE BUSBOOKING - VÉ XE ĐIỆN TỬ", titleFont, primaryBrush, left + 20, y);
+                y += 34;
+                g.DrawString($"Mã vé: {detail.TicketCode}   |   Trạng thái: {detail.Status}", subFont, textBrush, left + 20, y);
+                y += 28;
+                g.DrawLine(borderPen, left + 20, y, left + width - 20, y);
+                y += 16;
+
+                if (qrImage != null)
+                {
+                    g.DrawImage(qrImage, left + width - 160, y, 136, 136);
+                }
+
+                void DrawRow(string label, string value, int maxTextWidth)
+                {
+                    g.DrawString(label, labelFont, mutedBrush, left + 20, y);
+                    g.DrawString(value, valueFont, textBrush, new RectangleF(left + 20, y + 17, maxTextWidth, 24));
+                    y += 42;
+                }
+
+                int narrowWidth = width - 195;
+                DrawRow("Tuyến xe & Mã chuyến:", $"{detail.Trip.RouteName} ({detail.Trip.TripCode})", narrowWidth);
+                DrawRow("Giờ khởi hành:", detail.Trip.DepartureTime.ToString("HH:mm - dd/MM/yyyy"), narrowWidth);
+                DrawRow("Biển số xe & Ghế:", $"{detail.Trip.VehiclePlate}  •  Ghế {detail.SeatCode}", narrowWidth);
+                DrawRow("Hành khách:", $"{detail.Passenger.Name} ({detail.Passenger.Phone})", width - 40);
+                DrawRow("Điểm đón:", detail.PickupPoint, width - 40);
+                DrawRow("Điểm trả:", detail.DropoffPoint, width - 40);
+                DrawRow("Thanh toán & Tổng tiền:", $"{detail.PaymentMethod}  •  {AppTheme.FormatVnd(detail.TotalAmount)}", width - 40);
+            };
+
+            using var preview = new PrintPreviewDialog
+            {
+                Document = printDoc,
+                Width = 820,
+                Height = 640,
+                StartPosition = FormStartPosition.CenterParent
+            };
+            preview.ShowDialog(this);
+        }
+        catch (Exception ex)
+        {
+            UiHelper.ShowError($"Không thể mở bản in vé: {ex.Message}", this);
+        }
+    }
+
+    private async Task ConfirmCashAsync(TicketDetailDto detail, BadgeLabel badge, ModernButton btnCash)
     {
         if (!detail.OrderId.HasValue) return;
 
-        await UiHelper.RunButtonActionAsync(_btnSimulatePaid, "Đang xử lý...", async () =>
+        await UiHelper.RunButtonActionAsync(btnCash, "Đang thu...", async () =>
         {
             var response = await ApiClient.PostAsync<PaymentStatusResponseData>(
-                $"api/payments/momo/simulate/{detail.OrderId.Value}", new { });
+                $"api/payments/cash/confirm/{detail.OrderId.Value}", new { });
 
             if (!response.Success || response.Data == null)
             {
@@ -178,7 +286,32 @@ public class frmTicketDetail : Form
             detail.Status = response.Data.Status;
             PaymentUpdated = true;
             badge.SetSemanticStatus(detail.Status);
-            _btnSimulatePaid.Enabled = false;
+            btnCash.Enabled = false;
+            if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
+            UiHelper.ShowInfo("Đã xác nhận thu tiền mặt thành công.", this);
+        }, this);
+    }
+
+    private async Task SimulatePaymentAsync(TicketDetailDto detail, BadgeLabel badge, ModernButton? btnCashConfirm)
+    {
+        if (!detail.OrderId.HasValue) return;
+
+        await UiHelper.RunButtonActionAsync(_btnSimulatePaid, "Đang xử lý...", async () =>
+        {
+            var response = await ApiClient.PostAsync<PaymentStatusResponseData>(
+                $"api/payments/simulate/{detail.OrderId.Value}", new { });
+
+            if (!response.Success || response.Data == null)
+            {
+                UiHelper.ShowError(response.Message, this);
+                return;
+            }
+
+            detail.Status = response.Data.Status;
+            PaymentUpdated = true;
+            badge.SetSemanticStatus(detail.Status);
+            if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
+            if (btnCashConfirm != null) btnCashConfirm.Enabled = false;
             UiHelper.ShowInfo("Thanh toán thành công.", this);
         }, this);
     }

@@ -59,15 +59,16 @@ public class frmSearchTrips : Form
             Location = new Point(230, 38),
             Size = new Size(40, 36)
         };
-        btnSwap.Click += (_, _) =>
-        {
-            string tmp = _cbFrom.Text;
-            _cbFrom.Text = _cbTo.Text;
-            _cbTo.Text = tmp;
-        };
 
         searchBar.Controls.Add(UiHelper.CreateFieldLabel("ĐIỂM ĐẾN", 278, 16));
         _cbTo = UiHelper.CreateStyledComboBox(278, 40, 200, ComboBoxStyle.DropDown);
+
+        btnSwap.Click += (_, _) =>
+        {
+            string tmp = _cbFrom.Text ?? string.Empty;
+            _cbFrom.Text = _cbTo.Text ?? string.Empty;
+            _cbTo.Text = tmp;
+        };
 
         searchBar.Controls.Add(UiHelper.CreateFieldLabel("NGÀY KHỞI HÀNH", 494, 16));
         _dtpDate = new DateTimePicker

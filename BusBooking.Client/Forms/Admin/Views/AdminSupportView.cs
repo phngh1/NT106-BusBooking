@@ -382,14 +382,6 @@ public class formHoTroKhachHang : Form
 
         _dgvTickets = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgvTickets, "Status");
-        _dgvTickets.SelectionChanged += async (_, _) =>
-        {
-            if (!_suppressSelectionChanged && _dgvTickets.CurrentRow?.DataBoundItem is SupportTicketSummaryDto ticket)
-            {
-                _selectedTicketId = ticket.TicketId;
-                await _chatPanel.LoadTicketAsync(ticket);
-            }
-        };
 
         queueCard.Controls.Add(_dgvTickets);
         queueCard.Controls.Add(filterBar);
@@ -398,6 +390,14 @@ public class formHoTroKhachHang : Form
         {
             Dock = DockStyle.Fill,
             Margin = new Padding(10, 0, 0, 0)
+        };
+        _dgvTickets.SelectionChanged += async (_, _) =>
+        {
+            if (!_suppressSelectionChanged && _dgvTickets.CurrentRow?.DataBoundItem is SupportTicketSummaryDto ticket)
+            {
+                _selectedTicketId = ticket.TicketId;
+                await _chatPanel.LoadTicketAsync(ticket);
+            }
         };
         _chatPanel.TicketStatusUpdated += async () => await LoadAsync();
 
@@ -413,7 +413,7 @@ public class formHoTroKhachHang : Form
         {
             if (_cbStatus.SelectedItem != null)
             {
-                status = _cbStatus.SelectedItem.ToString();
+                status = _cbStatus.SelectedItem.ToString() ?? string.Empty;
             }
             else
             {

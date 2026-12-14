@@ -11,6 +11,7 @@ using BusBooking.Shared.Enums;
 using BusBooking.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -51,13 +52,14 @@ public class AuthController : ControllerBase
     // 1. POST /api/auth/login
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             return BadRequest(ApiResponse.Fail("Email và mật khẩu không được để trống"));
 
         string email = NormalizeEmail(request.Email);
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             return Unauthorized(ApiResponse.Fail("Sai email hoặc mật khẩu"));
@@ -87,6 +89,7 @@ public class AuthController : ControllerBase
     // 2. POST /api/auth/register/request-code
     [HttpPost("register/request-code")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> RegisterRequestCode([FromBody] RegisterRequestCodeRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.FullName) ||
@@ -177,6 +180,7 @@ public class AuthController : ControllerBase
     // 5. POST /api/auth/forgot-password/request-code
     [HttpPost("forgot-password/request-code")]
     [AllowAnonymous]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> ForgotPasswordRequestCode([FromBody] ForgotPasswordRequestCodeRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Email))
@@ -186,7 +190,7 @@ public class AuthController : ControllerBase
         if (!EmailValidator.IsValid(email))
             return BadRequest(ApiResponse.Fail("Định dạng email không hợp lệ"));
 
-        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Email == email, ct);
         if (user == null)
             return NotFound(ApiResponse.Fail("Không tìm thấy tài khoản ứng với email"));
 

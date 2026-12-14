@@ -125,12 +125,6 @@ public class formQuanLyChuyenXe : Form
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
             Location = new Point(toolbar.Width - 530, 9)
         };
-        _btnViewSeats.Click += (_, _) =>
-        {
-            if (_dgv.CurrentRow?.DataBoundItem is AdminTripDto trip)
-                ViewTripSeatsRequested?.Invoke(trip.TripId);
-        };
-
         toolbar.Controls.AddRange(new Control[]
         {
             _txtCode, _cbStatus, _btnSearch, _btnViewSeats, _btnEdit, _btnAdd
@@ -139,6 +133,11 @@ public class formQuanLyChuyenXe : Form
         _dgv = new DataGridView { Dock = DockStyle.Fill };
         ModernGridHelper.ApplyModernStyle(_dgv, "Status");
         _dgv.DoubleClick += async (_, _) => await EditSelectedAsync();
+        _btnViewSeats.Click += (_, _) =>
+        {
+            if (_dgv.CurrentRow?.DataBoundItem is AdminTripDto trip)
+                ViewTripSeatsRequested?.Invoke(trip.TripId);
+        };
 
         card.Controls.Add(_dgv);
         card.Controls.Add(toolbar);
