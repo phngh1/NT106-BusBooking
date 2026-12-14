@@ -328,7 +328,7 @@ public static class DbSeeder
             TotalAmount = trip1.Price + trip1.Surcharge,
             Channel = BookingChannels.Online,
             Status = TicketStatuses.Paid,
-            PaymentMethod = PaymentMethods.MoMo,
+            PaymentMethod = PaymentMethods.VietQR,
             PaymentTransId = 4088878653,
             PaidAt = now.AddHours(-1),
             CreatedAt = now.AddHours(-1)
@@ -342,7 +342,7 @@ public static class DbSeeder
                 UserId = customer.Id,
                 Type = NotificationTypes.PaymentConfirmed,
                 Title = "Thanh toán thành công",
-                Content = $"Vé {sampleTicket.TicketCode} tuyến TP.HCM - Đà Lạt đã được thanh toán qua MoMo.",
+                Content = $"Vé {sampleTicket.TicketCode} tuyến TP.HCM - Đà Lạt đã được thanh toán qua VietQR.",
                 IsRead = false,
                 CreatedAt = now.AddHours(-1)
             },

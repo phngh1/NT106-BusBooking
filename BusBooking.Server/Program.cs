@@ -2,14 +2,18 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using BusBooking.Server.Data;
+using BusBooking.Server.Entities;
 using BusBooking.Server.Hubs;
 using BusBooking.Server.Middleware;
 using BusBooking.Server.Services;
 using BusBooking.Shared.Enums;
 using BusBooking.Shared.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -17,13 +21,15 @@ using Microsoft.OpenApi.Models;
 var builder = WebApplication.CreateBuilder(args);
 
 // 1. Database (Entity Framework Core + MS SQL Server)
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("Chưa cấu hình ConnectionStrings:DefaultConnection trong appsettings.json.");
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Chưa cấu hình ConnectionStrings:DefaultConnection trong appsettings.json hoặc biến môi trường.");
 
 builder.Services.AddDbContext<BusBookingDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString, sqlOptions =>
+        sqlOptions.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
 
-// Application Services (Auth, Email SMTP, Token Revocation, Booking & MoMo)
+// Application Services (Auth, Email SMTP, Token Revocation, Booking & VietQR)
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<ITokenRevocationService, MemoryTokenRevocationService>();
@@ -31,7 +37,7 @@ builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddSingleton<ISeatBroadcaster, SeatBroadcaster>();
 builder.Services.AddScoped<ISeatLockService, SeatLockService>();
-builder.Services.AddScoped<IMomoService, MomoService>();
+builder.Services.AddScoped<IVietQrService, VietQrService>();
 builder.Services.AddScoped<IPaymentConfirmationService, PaymentConfirmationService>();
 builder.Services.AddHostedService<SeatLockCleanupService>();
 
@@ -159,6 +165,31 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization();
 
+// 3b. Rate Limiting chống spam đăng nhập / gửi OTP
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, _) =>
+    {
+        await ExceptionHandlingMiddleware.WriteErrorResponseAsync(
+            context.HttpContext,
+            HttpStatusCode.TooManyRequests,
+            "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.");
+    };
+
+    options.AddPolicy("auth-strict", httpContext =>
+    {
+        string clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(clientIp, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+});
+
 // 4. SignalR (WebSocket Real-time)
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
@@ -220,6 +251,15 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// Nhận diện đúng HTTPS/IP thật đứng sau Reverse Proxy của Azure App Service
+var forwardedOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedOptions.KnownNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
+
 // Global exception handler (luôn trả chuẩn { success, message, data })
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
@@ -231,6 +271,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseCors();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapGet("/", () => Results.Ok(ApiResponse.Ok(new
@@ -245,7 +286,7 @@ app.MapGet("/", () => Results.Ok(ApiResponse.Ok(new
 app.MapControllers();
 app.MapHub<SupportHub>("/hubs/support");
 
-// Khởi tạo Database & Seed Data tự động nếu được bật
+// Khởi tạo Database & Seed Data tự động
 var autoInit = app.Configuration.GetValue("Database:AutoInitialize", true);
 if (autoInit)
 {
@@ -268,17 +309,45 @@ if (autoInit)
         // Bổ sung bảng Orders / cột Tickets.OrderId cho database tạo từ phiên bản cũ.
         await DatabaseSchemaUpgrader.UpgradeAsync(db);
 
-        await DbSeeder.SeedAsync(db);
-
-        // Bổ sung chuyến mẫu cho ngày mai nếu mọi chuyến mẫu đã khởi hành (để luôn có chuyến để demo đặt vé).
-        if (app.Configuration.GetValue("Database:AutoRefreshDemoTrips", true))
+        // CHỈ nạp dữ liệu mẫu (DbSeeding) ở môi trường Development (tránh bơm dữ liệu ảo lên Azure)
+        bool shouldSeedDemo = app.Configuration.GetValue("Database:SeedDemoData", app.Environment.IsDevelopment());
+        if (shouldSeedDemo)
         {
-            int added = await DbSeeder.EnsureUpcomingDemoTripsAsync(db);
-            if (added > 0)
-                logger.LogInformation("Đã tạo thêm {Count} chuyến xe mẫu sắp khởi hành.", added);
-        }
+            await DbSeeder.SeedAsync(db);
 
-        logger.LogInformation("Database BusBookingDb đã sẵn sàng và hoàn tất Seed Data.");
+            if (app.Configuration.GetValue("Database:AutoRefreshDemoTrips", true))
+            {
+                int added = await DbSeeder.EnsureUpcomingDemoTripsAsync(db);
+                if (added > 0)
+                    logger.LogInformation("Đã tạo thêm {Count} chuyến xe mẫu sắp khởi hành.", added);
+            }
+            logger.LogInformation("Database BusBookingDb đã sẵn sàng và hoàn tất Seed Data mẫu.");
+        }
+        else
+        {
+            // Ở Production (Azure): chỉ tạo duy nhất 1 tài khoản Admin gốc nếu chưa có Admin nào
+            if (!await db.Users.AnyAsync(u => u.Role == UserRoles.Admin))
+            {
+                string? adminEmail = app.Configuration["SeedAdmin:Email"]?.Trim().ToLowerInvariant();
+                string? adminPass = app.Configuration["SeedAdmin:Password"];
+
+                if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPass))
+                {
+                    db.Users.Add(new User
+                    {
+                        FullName = "Quản trị viên hệ thống",
+                        Email = adminEmail,
+                        PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPass),
+                        Role = UserRoles.Admin,
+                        Status = AccountStatuses.Active,
+                        CreatedAt = DateTime.UtcNow
+                    });
+                    await db.SaveChangesAsync();
+                    logger.LogInformation("Đã khởi tạo tài khoản Admin gốc: {Email}", adminEmail);
+                }
+            }
+            logger.LogInformation("Database BusBookingDb đã sẵn sàng (chế độ Production - không nạp dữ liệu mẫu).");
+        }
     }
     catch (Exception ex)
     {
