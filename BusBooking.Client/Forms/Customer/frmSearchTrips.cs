@@ -222,11 +222,13 @@ public class frmSearchTrips : Form
 
         _cbFrom.BeginUpdate();
         _cbFrom.Items.Clear();
+        _cbFrom.Items.Add("Tất cả");
         _cbFrom.Items.AddRange(res.Data.Origins.Cast<object>().ToArray());
         _cbFrom.EndUpdate();
 
         _cbTo.BeginUpdate();
         _cbTo.Items.Clear();
+        _cbTo.Items.Add("Tất cả");
         _cbTo.Items.AddRange(res.Data.Destinations.Cast<object>().ToArray());
         _cbTo.EndUpdate();
 
@@ -245,17 +247,7 @@ public class frmSearchTrips : Form
         }
         else if (_cbTo.Items.Count > 0)
         {
-            string selectedFrom = _cbFrom.Text.Trim();
-            int diffIndex = -1;
-            for (int i = 0; i < _cbTo.Items.Count; i++)
-            {
-                if (!string.Equals(_cbTo.Items[i]?.ToString(), selectedFrom, StringComparison.OrdinalIgnoreCase))
-                {
-                    diffIndex = i;
-                    break;
-                }
-            }
-            _cbTo.SelectedIndex = diffIndex >= 0 ? diffIndex : 0;
+            _cbTo.SelectedIndex = 0;
         }
     }
 
@@ -282,7 +274,8 @@ public class frmSearchTrips : Form
             return;
         }
 
-        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(from, "Tất cả", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(from, to, StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show("Điểm đi và điểm đến không được trùng nhau.", "Sai thông tin",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);

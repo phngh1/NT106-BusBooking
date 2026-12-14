@@ -65,16 +65,18 @@ public class TripsController : ControllerBase
         [FromQuery] string? date,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to) || string.IsNullOrWhiteSpace(date))
-            return BadRequest(ApiResponse.Fail("Vui lòng nhập đầy đủ điểm đi (from), điểm đến (to) và ngày khởi hành (date)"));
+        if (string.IsNullOrWhiteSpace(date))
+            return BadRequest(ApiResponse.Fail("Vui lòng nhập ngày khởi hành (date)"));
 
         if (!DateTime.TryParseExact(date.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
             return BadRequest(ApiResponse.Fail("Ngày khởi hành không đúng định dạng yyyy-MM-dd"));
 
         await _seatLockService.ReleaseExpiredLocksAsync(null, ct);
 
-        string fromKeyword = from.Trim();
-        string toKeyword = to.Trim();
+        string fromKeyword = from?.Trim() ?? string.Empty;
+        string toKeyword = to?.Trim() ?? string.Empty;
+        bool filterFrom = !string.IsNullOrWhiteSpace(fromKeyword) && !string.Equals(fromKeyword, "Tất cả", StringComparison.OrdinalIgnoreCase);
+        bool filterTo = !string.IsNullOrWhiteSpace(toKeyword) && !string.Equals(toKeyword, "Tất cả", StringComparison.OrdinalIgnoreCase);
         var dayStart = parsedDate.Date;
         var dayEnd = dayStart.AddDays(1);
         var now = DateTime.Now;
@@ -86,8 +88,8 @@ public class TripsController : ControllerBase
                         t.DepartureTime > now &&   // không hiện chuyến đã khởi hành (khi tìm trong ngày hôm nay)
                         t.DepartureTime >= dayStart &&
                         t.DepartureTime < dayEnd &&
-                        t.Route.Origin.Contains(fromKeyword) &&
-                        t.Route.Destination.Contains(toKeyword))
+                        (!filterFrom || t.Route.Origin.Contains(fromKeyword)) &&
+                        (!filterTo || t.Route.Destination.Contains(toKeyword)))
             .OrderBy(t => t.DepartureTime)
             .Select(t => new TripSearchItemDto
             {
