@@ -151,12 +151,8 @@ public class formQuanLyVe : Form
         card.Controls.Add(toolbar);
         Controls.Add(card);
 
-        bool canManageTickets = SessionManager.IsInRole(UserRoles.Admin, UserRoles.Support, UserRoles.Staff);
-        if (!canManageTickets)
-        {
-            btnCancel.Visible = false;
-            _btnCounterBook.Visible = false;
-        }
+        btnCancel.Visible = SessionManager.IsInRole(UserRoles.Admin, UserRoles.Support);
+        _btnCounterBook.Visible = SessionManager.IsInRole(UserRoles.Admin, UserRoles.Staff, UserRoles.Support);
     }
 
     private async Task CancelSelectedAsync()

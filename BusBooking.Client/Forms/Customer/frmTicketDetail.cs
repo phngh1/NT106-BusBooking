@@ -83,7 +83,7 @@ public class frmTicketDetail : Form
 
         var btnPrint = new ModernButton
         {
-            Text = "In vé / PDF",
+            Text = "In vé",
             Icon = FontAwesome.Sharp.IconChar.Print,
             IconSize = 13,
             FillColor = AppTheme.PrimarySoft,
@@ -131,6 +131,7 @@ public class frmTicketDetail : Form
         AddInfo("Tổng tiền", $"{AppTheme.FormatVnd(detail.TotalAmount)}", AppTheme.Accent);
 
         bool isCounterStaff = SessionManager.IsInRole(UserRoles.Staff, UserRoles.Admin);
+        bool canConfirmPayment = SessionManager.IsInRole(UserRoles.Customer, UserRoles.Staff, UserRoles.Admin);
         bool canPayPending = detail.OrderId.HasValue && detail.Status == TicketStatuses.PendingPayment;
 
         ModernButton? btnCashConfirm = null;
@@ -159,7 +160,8 @@ public class frmTicketDetail : Form
             ForeColor = Color.White,
             Location = new Point(isCounterStaff ? 180 : 90, 424),
             Size = new Size(isCounterStaff ? 186 : 250, 38),
-            Enabled = canPayPending
+            Visible = canConfirmPayment,
+            Enabled = canPayPending && canConfirmPayment
         };
         _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge, btnCashConfirm);
         if (btnCashConfirm != null)
