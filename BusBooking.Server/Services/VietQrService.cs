@@ -29,11 +29,16 @@ public class VietQrService : IVietQrService
         if (enabled && !string.IsNullOrWhiteSpace(bankId) && !string.IsNullOrWhiteSpace(accountNo))
         {
             string tpl = string.IsNullOrWhiteSpace(template) ? "compact2" : template;
+            // img.vietqr.io hiện redirect .png sang .svg (WinForms Image.FromStream không đọc được SVG),
+            // nên dùng endpoint PNG trực tiếp của SePay (chuẩn VietQR/Napas247, trả HTTP 200 image/png).
             string vietQrUrl =
-                $"https://img.vietqr.io/image/{Uri.EscapeDataString(bankId)}-{Uri.EscapeDataString(accountNo)}-{Uri.EscapeDataString(tpl)}.png" +
-                $"?amount={amount}&addInfo={Uri.EscapeDataString(orderCode)}&accountName={Uri.EscapeDataString(accountName)}";
+                $"https://qr.sepay.vn/img?acc={Uri.EscapeDataString(accountNo)}" +
+                $"&bank={Uri.EscapeDataString(bankId)}" +
+                $"&amount={amount}" +
+                $"&des={Uri.EscapeDataString(orderCode)}" +
+                $"&template={Uri.EscapeDataString(tpl)}";
 
-            _logger.LogInformation("VietQR Quick Link: tạo mã QR cho OrderCode={OrderCode}, Amount={Amount}, Bank={BankId}", orderCode, amount, bankId);
+            _logger.LogInformation("VietQR (SePay PNG): tạo mã QR cho OrderCode={OrderCode}, Amount={Amount}, Bank={BankId}", orderCode, amount, bankId);
 
             return new PaymentInfoDto
             {
