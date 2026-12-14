@@ -54,6 +54,18 @@ public class SupportHub : Hub
             ? Groups.RemoveFromGroupAsync(Context.ConnectionId, Services.SeatBroadcaster.TripGroup(tripId))
             : Task.CompletedTask;
 
+    /// <summary>Client mở màn hình thanh toán QR: vào nhóm để nhận sự kiện xác nhận thanh toán cho đơn.</summary>
+    public Task JoinOrder(int orderId)
+        => orderId > 0
+            ? Groups.AddToGroupAsync(Context.ConnectionId, $"order_{orderId}")
+            : Task.CompletedTask;
+
+    /// <summary>Client đóng màn hình thanh toán QR: rời nhóm của đơn.</summary>
+    public Task LeaveOrder(int orderId)
+        => orderId > 0
+            ? Groups.RemoveFromGroupAsync(Context.ConnectionId, $"order_{orderId}")
+            : Task.CompletedTask;
+
     public async Task SendMessage(int ticketId, string content)
     {
         if (string.IsNullOrWhiteSpace(content))

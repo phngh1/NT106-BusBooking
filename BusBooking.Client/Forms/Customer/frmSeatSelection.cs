@@ -169,7 +169,7 @@ public class frmSeatSelection : Form
 
         _btnBook = new ModernButton
         {
-            Text = "Đặt vé & Thanh toán MoMo",
+            Text = "Đặt vé & Thanh toán VietQR",
             Icon = IconChar.Qrcode,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,

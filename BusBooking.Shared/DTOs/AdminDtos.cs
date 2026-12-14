@@ -236,9 +236,11 @@ public class AdminTicketDto
 public class AdminTicketDetailDto
 {
     public int TicketId { get; set; }
+    public int? OrderId { get; set; }
     public string TicketCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public string Channel { get; set; } = string.Empty;
+    public string? PaymentMethod { get; set; }
     public TicketTripSummaryDto Trip { get; set; } = new();
     public string SeatCode { get; set; } = string.Empty;
     public PassengerInfoDto Passenger { get; set; } = new();
@@ -271,6 +273,7 @@ public class CounterBookingRequest
     public string? PassengerEmail { get; set; }
     public int PickupPointId { get; set; }
     public int DropoffPointId { get; set; }
+    public string? PaymentMethod { get; set; }
 }
 
 public class CreateTicketResponseData
@@ -279,6 +282,7 @@ public class CreateTicketResponseData
     public string OrderCode { get; set; } = string.Empty;
     public decimal TotalAmount { get; set; }
     public List<OrderTicketDto> Tickets { get; set; } = new();
+    public PaymentInfoDto? Payment { get; set; }
 }
 
 // ---------------- 7. STAFF & PERMISSIONS ----------------

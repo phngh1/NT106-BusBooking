@@ -1,4 +1,5 @@
 using BusBooking.Client.Controls;
+using BusBooking.Client.Forms.Customer;
 using BusBooking.Client.Helpers;
 using BusBooking.Client.Services;
 using BusBooking.Client.Theme;
@@ -26,6 +27,7 @@ public class formDatVeMoi : Form
     private readonly ModernTextBox _txtName;
     private readonly ModernTextBox _txtPhone;
     private readonly ModernTextBox _txtEmail;
+    private readonly ComboBox _cbPaymentMethod;
     private readonly ModernButton _btnCreate;
     private bool _suppressTripEvent;
     private List<TripSeatDto> _selectedSeats = new(); // Các ghế mình đang giữ
@@ -38,8 +40,9 @@ public class formDatVeMoi : Form
         _presetSeatId = presetSeatId;
 
         Text = "Đặt vé mới tại quầy (Trực tiếp)";
-        Size = new Size(1060, 720);
-        MinimumSize = new Size(980, 660);
+        var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
+        Size = new Size(1060, Math.Min(780, Math.Max(660, workArea.Height - 40)));
+        MinimumSize = new Size(980, Math.Min(680, Math.Max(600, workArea.Height - 60)));
         StartPosition = FormStartPosition.CenterParent;
         BackColor = AppTheme.CanvasBg;
         Font = AppTheme.BodyFont;
@@ -51,6 +54,7 @@ public class formDatVeMoi : Form
         {
             Dock = DockStyle.Right,
             Width = 380,
+            AutoScroll = true,
             CornerRadius = 12,
             SurfaceColor = AppTheme.CardSurface,
             BorderColor = AppTheme.CardBorder
@@ -114,6 +118,18 @@ public class formDatVeMoi : Form
         _txtEmail = new ModernTextBox { Location = new Point(20, y + 20), Size = new Size(336, 38), Icon = IconChar.IdCard };
         rightCard.Controls.Add(_txtEmail);
 
+        y += 66;
+        rightCard.Controls.Add(UiHelper.CreateFieldLabel("PHƯƠNG THỨC THANH TOÁN", 20, y));
+        _cbPaymentMethod = UiHelper.CreateStyledComboBox(20, y + 20, 336);
+        _cbPaymentMethod.Items.AddRange(new object[]
+        {
+            "Tiền mặt tại quầy",
+            "Chuyển khoản VietQR"
+        });
+        _cbPaymentMethod.SelectedIndex = 0;
+        rightCard.Controls.Add(_cbPaymentMethod);
+
+        y += 62;
         rightCard.Controls.Add(new Label
         {
             Text = "Tổng thanh toán:",
@@ -121,7 +137,7 @@ public class formDatVeMoi : Form
             ForeColor = AppTheme.TextPrimary,
             BackColor = AppTheme.CardSurface,
             TextAlign = ContentAlignment.MiddleLeft,
-            Location = new Point(20, y + 66),
+            Location = new Point(20, y + 4),
             Size = new Size(150, 30)
         });
         _lblTotal = new Label
@@ -130,7 +146,7 @@ public class formDatVeMoi : Form
             ForeColor = AppTheme.Accent,
             BackColor = AppTheme.CardSurface,
             TextAlign = ContentAlignment.MiddleRight,
-            Location = new Point(170, y + 66),
+            Location = new Point(170, y + 4),
             Size = new Size(186, 30)
         };
         rightCard.Controls.Add(_lblTotal);
@@ -142,8 +158,14 @@ public class formDatVeMoi : Form
             Icon = IconChar.TicketAlt,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Location = new Point(20, y + 104),
+            Location = new Point(20, y + 42),
             Size = new Size(336, 44)
+        };
+        _cbPaymentMethod.SelectedIndexChanged += (_, _) =>
+        {
+            bool isQr = _cbPaymentMethod.SelectedIndex == 1;
+            _btnCreate.Text = isQr ? "Tạo mã VietQR thanh toán" : "Xuất vé tại quầy (Tiền mặt)";
+            _btnCreate.Icon = isQr ? IconChar.Qrcode : IconChar.TicketAlt;
         };
         _btnCreate.Click += async (_, _) => await CreateTicketAsync();
         rightCard.Controls.Add(_btnCreate);
@@ -346,17 +368,25 @@ public class formDatVeMoi : Form
             return;
         }
 
-        await UiHelper.RunButtonActionAsync(_btnCreate, "Đang tạo vé...", async () =>
+        bool useVietQr = _cbPaymentMethod.SelectedIndex == 1;
+        string paymentMethod = useVietQr ? PaymentMethods.VietQR : PaymentMethods.Cash;
+        string loadingText = useVietQr ? "Đang tạo mã QR..." : "Đang tạo vé...";
+
+        await UiHelper.RunButtonActionAsync(_btnCreate, loadingText, async () =>
         {
+            string passengerName = _txtName.Text.Trim();
+            string seatCodes = string.Join(", ", _selectedSeats.Select(s => s.SeatCode));
+
             var res = await ApiClient.PostAsync<CreateTicketResponseData>("api/admin/tickets", new CounterBookingRequest
             {
                 TripId = trip.TripId,
                 SeatIds = _selectedSeats.Select(s => s.SeatId).ToList(),
-                PassengerName = _txtName.Text.Trim(),
+                PassengerName = passengerName,
                 PassengerPhone = _txtPhone.Text.Trim(),
                 PassengerEmail = string.IsNullOrWhiteSpace(_txtEmail.Text) ? null : _txtEmail.Text.Trim(),
                 PickupPointId = pickup.Id,
-                DropoffPointId = dropoff.Id
+                DropoffPointId = dropoff.Id,
+                PaymentMethod = paymentMethod
             });
 
             if (!res.Success || res.Data == null)
@@ -367,9 +397,57 @@ public class formDatVeMoi : Form
             }
 
             var ticketCodes = string.Join(", ", res.Data.Tickets.Select(t => t.TicketCode));
-            UiHelper.ShowInfo($"Xuất vé tại quầy thành công!\r\nMã vé: {ticketCodes}", this);
-            DialogResult = DialogResult.OK;
-            Close();
+
+            if (!useVietQr)
+            {
+                UiHelper.ShowInfo($"Xuất vé tại quầy (Tiền mặt) thành công!\r\nMã đơn: {res.Data.OrderCode}\r\nMã vé: {ticketCodes}", this);
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
+            }
+
+            var bookingData = new BookingResponseData
+            {
+                OrderId = res.Data.OrderId,
+                OrderCode = res.Data.OrderCode,
+                Status = TicketStatuses.PendingPayment,
+                TotalAmount = res.Data.TotalAmount,
+                Tickets = res.Data.Tickets,
+                Payment = res.Data.Payment ?? new PaymentInfoDto
+                {
+                    Provider = "VietQR",
+                    OrderId = res.Data.OrderCode
+                }
+            };
+
+            using var qrForm = new frmPaymentQR(bookingData, null, seatCodes, passengerName);
+            qrForm.ShowDialog(this);
+
+            if (qrForm.PaymentCompleted)
+            {
+                UiHelper.ShowInfo($"Đã thanh toán & xuất vé thành công!\r\nMã đơn: {res.Data.OrderCode}\r\nMã vé: {ticketCodes}", this);
+                DialogResult = DialogResult.OK;
+                Close();
+                return;
+            }
+
+            var cancelConfirm = MessageBox.Show(
+                this,
+                $"Đơn {res.Data.OrderCode} chưa được thanh toán.\r\nBạn có muốn hủy đơn này để nhả ghế {seatCodes} ngay không?\r\n(Chọn 'No' để giữ ghế chờ thanh toán trong 10 phút)",
+                "Chưa hoàn tất thanh toán",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (cancelConfirm == DialogResult.Yes)
+            {
+                await ApiClient.PostAsync<PaymentStatusResponseData>($"api/bookings/orders/{res.Data.OrderId}/cancel", new { });
+                await ReloadSeatsAsync();
+            }
+            else
+            {
+                DialogResult = DialogResult.OK;
+                Close();
+            }
         }, this);
     }
 

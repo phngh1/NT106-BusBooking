@@ -11,7 +11,7 @@ namespace BusBooking.Server.Controllers;
 
 [ApiController]
 [Route("api/tickets")]
-[Authorize(Roles = UserRoles.Customer)]
+[Authorize(Roles = $"{UserRoles.Customer},{UserRoles.Staff},{UserRoles.Admin}")]
 public class TicketsController : ControllerBase
 {
     private readonly BusBookingDbContext _db;
@@ -99,7 +99,8 @@ public class TicketsController : ControllerBase
         if (ticket == null)
             return NotFound(ApiResponse.Fail("Không tìm thấy vé"));
 
-        if (ticket.CustomerId != userId)
+        bool isStaffOrAdmin = User.IsInRole(UserRoles.Staff) || User.IsInRole(UserRoles.Admin);
+        if (!isStaffOrAdmin && ticket.CustomerId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Vé không thuộc về người dùng hiện tại"));
 
         var data = new TicketDetailDto
@@ -125,7 +126,7 @@ public class TicketsController : ControllerBase
             PickupPoint = ticket.PickupPoint.Name,
             DropoffPoint = ticket.DropoffPoint.Name,
             TotalAmount = ticket.TotalAmount,
-            PaymentMethod = ticket.PaymentMethod ?? PaymentMethods.MoMo,
+            PaymentMethod = ticket.PaymentMethod ?? PaymentMethods.VietQR,
             PaidAt = ticket.PaidAt
         };
 

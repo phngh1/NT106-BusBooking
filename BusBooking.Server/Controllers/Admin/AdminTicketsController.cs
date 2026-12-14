@@ -24,12 +24,18 @@ public class AdminTicketsController : ControllerBase
     private readonly BusBookingDbContext _db;
     private readonly ISeatLockService _seatLockService;
     private readonly ISeatBroadcaster _seatBroadcaster;
+    private readonly IVietQrService _vietQrService;
 
-    public AdminTicketsController(BusBookingDbContext db, ISeatLockService seatLockService, ISeatBroadcaster seatBroadcaster)
+    public AdminTicketsController(
+        BusBookingDbContext db,
+        ISeatLockService seatLockService,
+        ISeatBroadcaster seatBroadcaster,
+        IVietQrService vietQrService)
     {
         _db = db;
         _seatLockService = seatLockService;
         _seatBroadcaster = seatBroadcaster;
+        _vietQrService = vietQrService;
     }
 
     // POST /api/admin/tickets/holds/{tripId}/seats/{seatId}: nhân viên quầy bấm chọn ghế thì giữ ghế ngay.
@@ -89,7 +95,7 @@ public class AdminTicketsController : ControllerBase
     {
         await _seatLockService.ReleaseExpiredLocksAsync(tripId, ct);
 
-        // Ẩn vé hủy khi chưa từng thanh toán (hết hạn giữ ghế, đóng QR, MoMo thất bại):
+        // Ẩn vé hủy khi chưa từng thanh toán (hết hạn giữ ghế, đóng QR, thanh toán thất bại):
         // chỉ là đơn nháp bỏ dở, không phải vé "đã hủy" thật.
         var query = _db.Tickets.AsNoTracking()
             .Where(tk => !(tk.Status == TicketStatuses.Cancelled && tk.PaidAt == null));
@@ -150,9 +156,11 @@ public class AdminTicketsController : ControllerBase
             .Select(tk => new AdminTicketDetailDto
             {
                 TicketId = tk.Id,
+                OrderId = tk.OrderId,
                 TicketCode = tk.TicketCode,
                 Status = tk.Status,
                 Channel = tk.Channel,
+                PaymentMethod = tk.PaymentMethod,
                 Trip = new TicketTripSummaryDto
                 {
                     TripId = tk.Trip.Id,
@@ -238,7 +246,7 @@ public class AdminTicketsController : ControllerBase
             ticket.Seat.HeldByUserId = null;
         }
 
-        // Nếu mọi vé trong đơn đều đã hủy thì hủy luôn đơn, để thanh toán MoMo đến muộn
+        // Nếu mọi vé trong đơn đều đã hủy thì hủy luôn đơn, để thanh toán đến muộn
         // không thể "hồi sinh" đơn này.
         if (ticket.OrderId.HasValue)
         {
@@ -355,11 +363,18 @@ public class AdminTicketsController : ControllerBase
         // Truyền mã nhân viên để bán được chính những ghế mình đang giữ.
         int? staffUserId = User.TryGetUserId(out int staffId) ? staffId : null;
 
+        bool isQrPayment = string.Equals(request.PaymentMethod?.Trim(), PaymentMethods.VietQR, StringComparison.OrdinalIgnoreCase);
+        string chosenMethod = isQrPayment ? PaymentMethods.VietQR : PaymentMethods.Cash;
+        string targetSeatStatus = isQrPayment ? SeatStatuses.Pending : SeatStatuses.Booked;
+        DateTime? lockUntil = isQrPayment ? now.AddMinutes(10) : null;
+        string targetOrderStatus = isQrPayment ? TicketStatuses.PendingPayment : TicketStatuses.Paid;
+        DateTime? paidAt = isQrPayment ? null : now;
+
         // Chiếm TẤT CẢ ghế trong cùng transaction: 1 ghế không còn trống là rollback toàn bộ.
         foreach (int seatId in seatIds)
         {
             bool acquired = await _seatLockService.TryAcquireSeatAsync(
-                request.TripId, seatId, SeatStatuses.Booked, lockedUntil: null, now, holderUserId: staffUserId, ct);
+                request.TripId, seatId, targetSeatStatus, lockedUntil: lockUntil, now, holderUserId: staffUserId, ct);
 
             if (!acquired)
             {
@@ -372,7 +387,7 @@ public class AdminTicketsController : ControllerBase
         string passengerName = request.PassengerName.Trim();
         string passengerPhone = request.PassengerPhone.Trim();
 
-        // Bán tại quầy thu tiền mặt ngay nên đơn hàng và các vé đều ở trạng thái Đã thanh toán.
+        // Bán tại quầy: thu tiền mặt -> Đã thanh toán ngay; chọn VietQR -> Chờ thanh toán 10 phút và sinh mã QR.
         var order = new Order
         {
             OrderCode = BookingCodeHelper.NewOrderCode(now),
@@ -383,9 +398,9 @@ public class AdminTicketsController : ControllerBase
             ContactEmail = normalizedEmail,
             TotalAmount = pricePerSeat * seatIds.Count,
             Channel = BookingChannels.Direct,
-            Status = TicketStatuses.Paid,
-            PaymentMethod = PaymentMethods.Cash,
-            PaidAt = now,
+            Status = targetOrderStatus,
+            PaymentMethod = chosenMethod,
+            PaidAt = paidAt,
             CreatedAt = now
         };
 
@@ -404,9 +419,9 @@ public class AdminTicketsController : ControllerBase
                 DropoffPointId = request.DropoffPointId,
                 TotalAmount = pricePerSeat,
                 Channel = BookingChannels.Direct,
-                Status = TicketStatuses.Paid,
-                PaymentMethod = PaymentMethods.Cash,
-                PaidAt = now,
+                Status = targetOrderStatus,
+                PaymentMethod = chosenMethod,
+                PaidAt = paidAt,
                 CreatedAt = now
             });
         }
@@ -415,6 +430,10 @@ public class AdminTicketsController : ControllerBase
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await _seatBroadcaster.SeatsChangedAsync(trip.Id);
+
+        PaymentInfoDto? paymentInfo = isQrPayment
+            ? _vietQrService.CreatePaymentInfo(order.OrderCode, (long)order.TotalAmount)
+            : null;
 
         var data = new CreateTicketResponseData
         {
@@ -429,11 +448,16 @@ public class AdminTicketsController : ControllerBase
                     SeatCode = seatCodes[t.SeatId],
                     Amount = t.TotalAmount
                 })
-                .ToList()
+                .ToList(),
+            Payment = paymentInfo
         };
+
+        string msg = isQrPayment
+            ? $"Tạo đơn hàng {order.OrderCode} ({seatIds.Count} vé), vui lòng quét mã thanh toán"
+            : $"Tạo đơn hàng {order.OrderCode} ({seatIds.Count} vé) thành công";
 
         return StatusCode(
             StatusCodes.Status201Created,
-            ApiResponse<CreateTicketResponseData>.Ok(data, $"Tạo đơn hàng {order.OrderCode} ({seatIds.Count} vé) thành công"));
+            ApiResponse<CreateTicketResponseData>.Ok(data, msg));
     }
 }

@@ -123,10 +123,10 @@ public class SeatLockService : ISeatLockService
     }
 
     /// <summary>
-    /// Xóa hẳn vé bị hủy khi chưa từng thanh toán (hết hạn giữ ghế, đóng màn hình QR, MoMo thất bại,
+    /// Xóa hẳn vé bị hủy khi chưa từng thanh toán (hết hạn giữ ghế, đóng màn hình QR, thanh toán thất bại,
     /// chuyến bị hủy trước khi khách trả tiền). Chỉ xóa khi cả đơn đã "Đã hủy": đơn hủy là trạng thái cuối,
-    /// IPN đến muộn bị từ chối ngay ở bước kiểm tra trạng thái đơn nên không cần vé nữa.
-    /// Dòng Orders được giữ lại để đối soát / hoàn tiền giao dịch MoMo đến muộn.
+    /// webhook đến muộn bị từ chối ngay ở bước kiểm tra trạng thái đơn nên không cần vé nữa.
+    /// Dòng Orders được giữ lại để đối soát giao dịch đến muộn.
     /// Vé hủy sau khi đã thanh toán (PaidAt có giá trị) luôn được giữ.
     /// </summary>
     private Task<int> PurgeAbandonedTicketsAsync(CancellationToken ct) =>

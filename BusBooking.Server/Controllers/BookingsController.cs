@@ -18,27 +18,27 @@ namespace BusBooking.Server.Controllers;
 
 [ApiController]
 [Route("api/bookings")]
-[Authorize(Roles = UserRoles.Customer)]
+[Authorize(Roles = $"{UserRoles.Customer},{UserRoles.Staff},{UserRoles.Admin}")]
 public class BookingsController : ControllerBase
 {
     private const int SeatLockMinutes = 10;
     private static readonly EmailAddressAttribute EmailValidator = new();
 
     private readonly BusBookingDbContext _db;
-    private readonly IMomoService _momoService;
+    private readonly IVietQrService _vietQrService;
     private readonly ISeatLockService _seatLockService;
     private readonly IHubContext<SupportHub> _hubContext;
     private readonly ISeatBroadcaster _seatBroadcaster;
 
     public BookingsController(
         BusBookingDbContext db,
-        IMomoService momoService,
+        IVietQrService vietQrService,
         ISeatLockService seatLockService,
         IHubContext<SupportHub> hubContext,
         ISeatBroadcaster seatBroadcaster)
     {
         _db = db;
-        _momoService = momoService;
+        _vietQrService = vietQrService;
         _seatLockService = seatLockService;
         _hubContext = hubContext;
         _seatBroadcaster = seatBroadcaster;
@@ -79,6 +79,7 @@ public class BookingsController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Tài khoản của bạn đã bị khóa"));
 
         var trip = await _db.Trips
+            .AsNoTracking()
             .Include(t => t.Route)
             .FirstOrDefaultAsync(t => t.Id == request.TripId, ct);
         if (trip == null)
@@ -147,22 +148,40 @@ public class BookingsController : ControllerBase
         decimal pricePerSeat = trip.Price + trip.Surcharge;
         string passengerName = request.PassengerName.Trim();
         string passengerPhone = request.PassengerPhone.Trim();
-        string passengerEmail = string.IsNullOrWhiteSpace(request.PassengerEmail)
-            ? customer.Email
+        bool isCounterRole = User.IsInRole(UserRoles.Staff) || User.IsInRole(UserRoles.Admin);
+        string channel = isCounterRole ? BookingChannels.Direct : BookingChannels.Online;
+
+        string? passengerEmail = string.IsNullOrWhiteSpace(request.PassengerEmail)
+            ? (isCounterRole ? null : customer.Email)
             : request.PassengerEmail.Trim();
+
+        int? orderCustomerId = userId;
+        if (isCounterRole)
+        {
+            orderCustomerId = null;
+            if (!string.IsNullOrWhiteSpace(passengerEmail))
+            {
+                string emailLower = passengerEmail.ToLowerInvariant();
+                orderCustomerId = await _db.Users
+                    .AsNoTracking()
+                    .Where(u => u.Role == UserRoles.Customer && u.Email.ToLower() == emailLower)
+                    .Select(u => (int?)u.Id)
+                    .FirstOrDefaultAsync(ct);
+            }
+        }
 
         var order = new Order
         {
             OrderCode = BookingCodeHelper.NewOrderCode(now),
             TripId = trip.Id,
-            CustomerId = userId,
+            CustomerId = orderCustomerId,
             ContactName = passengerName,
             ContactPhone = passengerPhone,
             ContactEmail = passengerEmail,
             TotalAmount = pricePerSeat * seatIds.Count,
-            Channel = BookingChannels.Online,
+            Channel = channel,
             Status = TicketStatuses.PendingPayment,
-            PaymentMethod = PaymentMethods.MoMo,
+            PaymentMethod = PaymentMethods.VietQR,
             CreatedAt = now
         };
 
@@ -174,74 +193,27 @@ public class BookingsController : ControllerBase
                 TicketCode = BookingCodeHelper.NewTicketCode(now),
                 TripId = trip.Id,
                 SeatId = seatId,
-                CustomerId = userId,
+                CustomerId = orderCustomerId,
                 PassengerName = passengerName,
                 PassengerPhone = passengerPhone,
                 PassengerEmail = passengerEmail,
                 PickupPointId = request.PickupPointId,
                 DropoffPointId = request.DropoffPointId,
                 TotalAmount = pricePerSeat,
-                Channel = BookingChannels.Online,
+                Channel = channel,
                 Status = TicketStatuses.PendingPayment,
-                PaymentMethod = PaymentMethods.MoMo,
+                PaymentMethod = PaymentMethods.VietQR,
                 CreatedAt = now
             });
         }
 
-        // Transaction chỉ bao gồm thao tác DB (chiếm ghế + tạo đơn và vé). Việc gọi MoMo (HTTP ra ngoài)
-        // được thực hiện SAU khi commit để không giữ khóa dòng khi cổng thanh toán phản hồi chậm.
         _db.Orders.Add(order);
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await _seatBroadcaster.SeatsChangedAsync(trip.Id);
 
-        var (redirectUrl, ipnUrl) = _momoService.ResolveCallbackUrls(Request.Scheme, Request.Host.Value);
-
-        // Một mã QR MoMo cho cả đơn hàng: orderId = OrderCode, amount = tổng tiền các ghế.
-        var (momoSuccess, paymentInfo, momoError) = await _momoService.CreatePaymentAsync(
-            order.OrderCode,
-            (long)order.TotalAmount,
-            $"Thanh toan don {order.OrderCode} ({seatIds.Count} ve)",
-            redirectUrl,
-            ipnUrl,
-            ct);
-
-        if (!momoSuccess || paymentInfo == null)
-        {
-            // Bù trừ nguyên tử: chỉ hủy đơn nếu vẫn đang Chờ thanh toán và chỉ nhả ghế vẫn do chính user này giữ.
-            await using var compTx = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, CancellationToken.None);
-            int cancelled = await _db.Database.ExecuteSqlInterpolatedAsync($@"
-                UPDATE Orders
-                SET [Status] = {TicketStatuses.Cancelled}
-                WHERE [Id] = {order.Id}
-                  AND [Status] = {TicketStatuses.PendingPayment}", CancellationToken.None);
-
-            if (cancelled > 0)
-            {
-                await _db.Database.ExecuteSqlInterpolatedAsync($@"
-                    UPDATE Tickets
-                    SET [Status] = {TicketStatuses.Cancelled}
-                    WHERE [OrderId] = {order.Id}
-                      AND [Status] = {TicketStatuses.PendingPayment}", CancellationToken.None);
-
-                await _db.Database.ExecuteSqlInterpolatedAsync($@"
-                    UPDATE TripSeats
-                    SET [Status] = {SeatStatuses.Available}, [LockedUntil] = NULL, [HeldByUserId] = NULL
-                    WHERE [TripId] = {request.TripId}
-                      AND [Status] = {SeatStatuses.Pending}
-                      AND [HeldByUserId] = {userId}
-                      AND [Id] IN (SELECT [SeatId] FROM Tickets WHERE [OrderId] = {order.Id})
-                      AND NOT EXISTS (SELECT 1 FROM Tickets tk
-                                      WHERE tk.[SeatId] = TripSeats.[Id] AND tk.[Status] <> {TicketStatuses.Cancelled})",
-                    CancellationToken.None);
-            }
-
-            await compTx.CommitAsync(CancellationToken.None);
-            if (cancelled > 0)
-                await _seatBroadcaster.SeatsChangedAsync(trip.Id);
-
-            return StatusCode(StatusCodes.Status502BadGateway, ApiResponse.Fail(momoError));
-        }
+        // Sinh mã QR VietQR cho cả đơn hàng: addInfo = OrderCode, amount = tổng tiền các ghế.
+        var paymentInfo = _vietQrService.CreatePaymentInfo(order.OrderCode, (long)order.TotalAmount);
 
         // Không gửi thông báo lúc tạo đơn: khách đang ở màn hình QR, đóng màn hình là đơn bị hủy.
         // Chỉ thông báo khi thanh toán thành công (PaymentConfirmationService).
@@ -282,7 +254,8 @@ public class BookingsController : ControllerBase
         if (order == null)
             return NotFound(ApiResponse.Fail("Không tìm thấy đơn hàng"));
 
-        if (order.CustomerId != userId)
+        bool isCounterStaff = User.IsInRole(UserRoles.Staff) || User.IsInRole(UserRoles.Admin);
+        if (!isCounterStaff && order.CustomerId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Đơn hàng không thuộc về người dùng hiện tại"));
 
         var data = new PaymentStatusResponseData
@@ -312,12 +285,13 @@ public class BookingsController : ControllerBase
         if (order == null)
             return NotFound(ApiResponse.Fail("Không tìm thấy đơn hàng"));
 
-        if (order.CustomerId != userId)
+        bool isCounterStaff = User.IsInRole(UserRoles.Staff) || User.IsInRole(UserRoles.Admin);
+        if (!isCounterStaff && order.CustomerId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Đơn hàng không thuộc về người dùng hiện tại"));
 
         await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        // Đổi trạng thái có điều kiện: nếu IPN MoMo vừa ghi nhận thanh toán thì câu lệnh không tác động dòng nào,
+        // Đổi trạng thái có điều kiện: nếu webhook vừa ghi nhận thanh toán thì câu lệnh không tác động dòng nào,
         // đơn đã trả tiền sẽ không bị hủy nhầm.
         int affected = await _db.Database.ExecuteSqlInterpolatedAsync($@"
             UPDATE Orders
@@ -331,7 +305,7 @@ public class BookingsController : ControllerBase
                 UPDATE TripSeats
                 SET [Status] = {SeatStatuses.Available}, [LockedUntil] = NULL, [HeldByUserId] = NULL
                 WHERE [Status] = {SeatStatuses.Pending}
-                  AND ([HeldByUserId] IS NULL OR [HeldByUserId] = {userId})
+                  AND ({isCounterStaff} = CAST(1 AS bit) OR [HeldByUserId] IS NULL OR [HeldByUserId] = {userId})
                   AND [Id] IN (SELECT [SeatId] FROM Tickets
                                WHERE [OrderId] = {orderId} AND [Status] = {TicketStatuses.PendingPayment})
                   AND NOT EXISTS (SELECT 1 FROM Tickets tk

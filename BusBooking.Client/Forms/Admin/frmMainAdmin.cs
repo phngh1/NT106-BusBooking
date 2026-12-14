@@ -19,6 +19,7 @@ public class frmMainAdmin : Form
     private readonly List<ModernButton> _menuButtons = new();
 
     private readonly formTongQuan _dashboardForm;
+    private readonly formBanVeTaiQuay _counterSalesForm;
     private readonly formQuanLyChuyenXe _tripsForm;
     private readonly formQuanLyTuyenXe _routesForm;
     private readonly formQuanLyXe _vehiclesForm;
@@ -187,6 +188,7 @@ public class frmMainAdmin : Form
         };
 
         _dashboardForm = PrepareChildForm(new formTongQuan());
+        _counterSalesForm = PrepareChildForm(new formBanVeTaiQuay());
         _tripsForm = PrepareChildForm(new formQuanLyChuyenXe());
         _routesForm = PrepareChildForm(new formQuanLyTuyenXe());
         _vehiclesForm = PrepareChildForm(new formQuanLyXe());
@@ -199,7 +201,7 @@ public class frmMainAdmin : Form
 
         _pnlContent.Controls.AddRange(new Control[]
         {
-            _dashboardForm, _tripsForm, _routesForm, _vehiclesForm, _seatsForm,
+            _dashboardForm, _counterSalesForm, _tripsForm, _routesForm, _vehiclesForm, _seatsForm,
             _ticketsForm, _staffForm, _customersForm, _supportForm, _revenueForm
         });
 
@@ -208,6 +210,15 @@ public class frmMainAdmin : Form
             ShowPage(_dashboardForm, "Tổng quan hệ thống");
             await _dashboardForm.LoadAsync();
         });
+
+        if (role == UserRoles.Admin || role == UserRoles.Staff)
+        {
+            AddMenuItem("Bán vé tại quầy", IconChar.CashRegister, async () =>
+            {
+                ShowPage(_counterSalesForm, "Bán vé tại quầy (Trực tiếp)");
+                await _counterSalesForm.LoadAsync();
+            });
+        }
 
         ModernButton? navSeats = null;
         if (role == UserRoles.Admin || role == UserRoles.Support || role == UserRoles.Staff)
@@ -247,7 +258,7 @@ public class frmMainAdmin : Form
             });
         }
 
-        if (role == UserRoles.Admin || role == UserRoles.Support)
+        if (role == UserRoles.Admin || role == UserRoles.Support || role == UserRoles.Staff)
         {
             AddMenuItem("Tra cứu khách hàng", IconChar.Users, async () =>
             {

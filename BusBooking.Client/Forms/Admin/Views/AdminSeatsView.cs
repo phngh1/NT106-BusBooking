@@ -40,8 +40,7 @@ public class formGhe : Form
             Padding = new Padding(18, 12, 18, 12)
         };
 
-        bool canBookAtCounter = SessionManager.CurrentUser?.Role == UserRoles.Admin ||
-                                SessionManager.CurrentUser?.Role == UserRoles.Support;
+        bool canBookAtCounter = SessionManager.IsInRole(UserRoles.Admin, UserRoles.Support, UserRoles.Staff);
 
         string seatHint = canBookAtCounter
             ? "CHỌN CHUYẾN XE ĐỂ XEM SƠ ĐỒ GHẾ (NHẤN GHẾ TRỐNG ĐỂ ĐẶT VÉ TẠI QUẦY)"

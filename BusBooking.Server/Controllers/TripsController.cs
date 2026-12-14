@@ -13,7 +13,7 @@ namespace BusBooking.Server.Controllers;
 
 [ApiController]
 [Route("api/trips")]
-[Authorize(Roles = UserRoles.Customer)]
+[Authorize(Roles = $"{UserRoles.Customer},{UserRoles.Staff},{UserRoles.Admin}")]
 public class TripsController : ControllerBase
 {
     /// <summary>Thời gian giữ ghế khi khách bấm chọn trên sơ đồ (tạo đơn thì gia hạn thành 10 phút).</summary>

@@ -31,6 +31,7 @@ public sealed class SignalRService
         // Tao URL cua Hub 
         string hubUrl = $"{ApiClient.BaseUrl.TrimEnd('/')}/hubs/support?access_token={Uri.EscapeDataString(SessionManager.AccessToken)}";
         _connection = new HubConnectionBuilder().WithUrl(hubUrl).WithAutomaticReconnect().Build();
+        _connection.HandshakeTimeout = TimeSpan.FromSeconds(30);
         _connection.On<int>("SeatsChanged", tripId => SeatsChanged?.Invoke(tripId));
         _connection.On<SupportMessageDto>("ReceiveMessage", msg => MessageReceived?.Invoke(msg));
         _connection.On<PaymentConfirmedEventDto>("PaymentConfirmed", evt => PaymentConfirmed?.Invoke(evt));
@@ -142,6 +143,24 @@ public sealed class SignalRService
         if (_connection?.State == HubConnectionState.Connected && tripId > 0)
         {
             try { await _connection.InvokeAsync("LeaveTrip", tripId); }
+            catch { }
+        }
+    }
+
+    public async Task JoinOrderAsync(int orderId)
+    {
+        if (_connection?.State == HubConnectionState.Connected && orderId > 0)
+        {
+            try { await _connection.InvokeAsync("JoinOrder", orderId); }
+            catch { }
+        }
+    }
+
+    public async Task LeaveOrderAsync(int orderId)
+    {
+        if (_connection?.State == HubConnectionState.Connected && orderId > 0)
+        {
+            try { await _connection.InvokeAsync("LeaveOrder", orderId); }
             catch { }
         }
     }
