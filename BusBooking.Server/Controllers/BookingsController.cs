@@ -111,40 +111,6 @@ public class BookingsController : ControllerBase
         var now = DateTime.Now;
         var lockUntil = now.AddMinutes(SeatLockMinutes);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        // Kiểm tra lại trạng thái chuyến trong transaction (tránh đặt vé lên chuyến vừa bị hủy).
-        var freshTrip = await _db.Trips
-            .AsNoTracking()
-            .Where(t => t.Id == request.TripId)
-            .Select(t => new { t.Status, t.DepartureTime })
-            .FirstOrDefaultAsync(ct);
-        if (freshTrip == null || freshTrip.Status != TripStatuses.Upcoming || freshTrip.DepartureTime <= DateTime.Now)
-        {
-            await transaction.RollbackAsync(ct);
-            return Conflict(ApiResponse.Fail("Chuyến xe hiện không còn mở đặt vé"));
-        }
-
-        // Khóa TẤT CẢ ghế trong cùng một transaction: chỉ cần 1 ghế đã bị người khác giữ
-        // là rollback toàn bộ (được cả hoặc không được gì), không có chuyện đặt được nửa nhóm.
-        // Vẫn thử hết các ghế để báo cho khách đầy đủ những ghế bị trùng, không chỉ ghế đầu tiên.
-        var unavailableCodes = new List<string>();
-        foreach (int seatId in seatIds)
-        {
-            bool acquired = await _seatLockService.TryAcquireSeatAsync(
-                request.TripId, seatId, SeatStatuses.Pending, lockUntil, now, holderUserId: userId, ct);
-
-            if (!acquired)
-                unavailableCodes.Add(seatCodes[seatId]);
-        }
-
-        if (unavailableCodes.Count > 0)
-        {
-            await transaction.RollbackAsync(ct);
-            string codes = string.Join(", ", unavailableCodes.OrderBy(c => c, StringComparer.OrdinalIgnoreCase));
-            return Conflict(ApiResponse.Fail($"Ghế {codes} đã có người đặt hoặc đang được giữ. Vui lòng chọn ghế khác."));
-        }
-
         decimal pricePerSeat = trip.Price + trip.Surcharge;
         string passengerName = request.PassengerName.Trim();
         string passengerPhone = request.PassengerPhone.Trim();
@@ -170,46 +136,89 @@ public class BookingsController : ControllerBase
             }
         }
 
-        var order = new Order
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var (errorResult, order) = await strategy.ExecuteAsync<(IActionResult? ErrorResult, Order? CreatedOrder)>(async () =>
         {
-            OrderCode = BookingCodeHelper.NewOrderCode(now),
-            TripId = trip.Id,
-            CustomerId = orderCustomerId,
-            ContactName = passengerName,
-            ContactPhone = passengerPhone,
-            ContactEmail = passengerEmail,
-            TotalAmount = pricePerSeat * seatIds.Count,
-            Channel = channel,
-            Status = TicketStatuses.PendingPayment,
-            PaymentMethod = PaymentMethods.VietQR,
-            CreatedAt = now
-        };
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        // Mỗi ghế là một vé riêng (mã vé riêng) nhưng cùng thuộc một đơn hàng.
-        foreach (int seatId in seatIds)
-        {
-            order.Tickets.Add(new Ticket
+            // Kiểm tra lại trạng thái chuyến trong transaction (tránh đặt vé lên chuyến vừa bị hủy).
+            var freshTrip = await _db.Trips
+                .AsNoTracking()
+                .Where(t => t.Id == request.TripId)
+                .Select(t => new { t.Status, t.DepartureTime })
+                .FirstOrDefaultAsync(ct);
+            if (freshTrip == null || freshTrip.Status != TripStatuses.Upcoming || freshTrip.DepartureTime <= DateTime.Now)
             {
-                TicketCode = BookingCodeHelper.NewTicketCode(now),
+                await transaction.RollbackAsync(ct);
+                return (Conflict(ApiResponse.Fail("Chuyến xe hiện không còn mở đặt vé")), null);
+            }
+
+            // Khóa TẤT CẢ ghế trong cùng một transaction: chỉ cần 1 ghế đã bị người khác giữ
+            // là rollback toàn bộ (được cả hoặc không được gì), không có chuyện đặt được nửa nhóm.
+            // Vẫn thử hết các ghế để báo cho khách đầy đủ những ghế bị trùng, không chỉ ghế đầu tiên.
+            var unavailableCodes = new List<string>();
+            foreach (int seatId in seatIds)
+            {
+                bool acquired = await _seatLockService.TryAcquireSeatAsync(
+                    request.TripId, seatId, SeatStatuses.Pending, lockUntil, now, holderUserId: userId, ct);
+
+                if (!acquired)
+                    unavailableCodes.Add(seatCodes[seatId]);
+            }
+
+            if (unavailableCodes.Count > 0)
+            {
+                await transaction.RollbackAsync(ct);
+                string codes = string.Join(", ", unavailableCodes.OrderBy(c => c, StringComparer.OrdinalIgnoreCase));
+                return (Conflict(ApiResponse.Fail($"Ghế {codes} đã có người đặt hoặc đang được giữ. Vui lòng chọn ghế khác.")), null);
+            }
+
+            var newOrder = new Order
+            {
+                OrderCode = BookingCodeHelper.NewOrderCode(now),
                 TripId = trip.Id,
-                SeatId = seatId,
                 CustomerId = orderCustomerId,
-                PassengerName = passengerName,
-                PassengerPhone = passengerPhone,
-                PassengerEmail = passengerEmail,
-                PickupPointId = request.PickupPointId,
-                DropoffPointId = request.DropoffPointId,
-                TotalAmount = pricePerSeat,
+                ContactName = passengerName,
+                ContactPhone = passengerPhone,
+                ContactEmail = passengerEmail,
+                TotalAmount = pricePerSeat * seatIds.Count,
                 Channel = channel,
                 Status = TicketStatuses.PendingPayment,
                 PaymentMethod = PaymentMethods.VietQR,
                 CreatedAt = now
-            });
-        }
+            };
 
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            // Mỗi ghế là một vé riêng (mã vé riêng) nhưng cùng thuộc một đơn hàng.
+            foreach (int seatId in seatIds)
+            {
+                newOrder.Tickets.Add(new Ticket
+                {
+                    TicketCode = BookingCodeHelper.NewTicketCode(now),
+                    TripId = trip.Id,
+                    SeatId = seatId,
+                    CustomerId = orderCustomerId,
+                    PassengerName = passengerName,
+                    PassengerPhone = passengerPhone,
+                    PassengerEmail = passengerEmail,
+                    PickupPointId = request.PickupPointId,
+                    DropoffPointId = request.DropoffPointId,
+                    TotalAmount = pricePerSeat,
+                    Channel = channel,
+                    Status = TicketStatuses.PendingPayment,
+                    PaymentMethod = PaymentMethods.VietQR,
+                    CreatedAt = now
+                });
+            }
+
+            _db.Orders.Add(newOrder);
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return (null, newOrder);
+        });
+
+        if (errorResult != null || order == null)
+            return errorResult!;
+
         await _seatBroadcaster.SeatsChangedAsync(trip.Id);
 
         // Sinh mã QR VietQR cho cả đơn hàng: addInfo = OrderCode, amount = tổng tiền các ghế.
@@ -289,38 +298,43 @@ public class BookingsController : ControllerBase
         if (!isCounterStaff && order.CustomerId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Đơn hàng không thuộc về người dùng hiện tại"));
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        // Đổi trạng thái có điều kiện: nếu webhook vừa ghi nhận thanh toán thì câu lệnh không tác động dòng nào,
-        // đơn đã trả tiền sẽ không bị hủy nhầm.
-        int affected = await _db.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE Orders
-            SET [Status] = {TicketStatuses.Cancelled}
-            WHERE [Id] = {orderId}
-              AND [Status] = {TicketStatuses.PendingPayment}", ct);
-
-        if (affected > 0)
+        var strategy = _db.Database.CreateExecutionStrategy();
+        int affected = await strategy.ExecuteAsync(async () =>
         {
-            await _db.Database.ExecuteSqlInterpolatedAsync($@"
-                UPDATE TripSeats
-                SET [Status] = {SeatStatuses.Available}, [LockedUntil] = NULL, [HeldByUserId] = NULL
-                WHERE [Status] = {SeatStatuses.Pending}
-                  AND ({isCounterStaff} = CAST(1 AS bit) OR [HeldByUserId] IS NULL OR [HeldByUserId] = {userId})
-                  AND [Id] IN (SELECT [SeatId] FROM Tickets
-                               WHERE [OrderId] = {orderId} AND [Status] = {TicketStatuses.PendingPayment})
-                  AND NOT EXISTS (SELECT 1 FROM Tickets tk
-                                  WHERE tk.[SeatId] = TripSeats.[Id]
-                                    AND tk.[OrderId] <> {orderId}
-                                    AND tk.[Status] <> {TicketStatuses.Cancelled})", ct);
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-            await _db.Database.ExecuteSqlInterpolatedAsync($@"
-                UPDATE Tickets
+            // Đổi trạng thái có điều kiện: nếu webhook vừa ghi nhận thanh toán thì câu lệnh không tác động dòng nào,
+            // đơn đã trả tiền sẽ không bị hủy nhầm.
+            int rows = await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE Orders
                 SET [Status] = {TicketStatuses.Cancelled}
-                WHERE [OrderId] = {orderId}
+                WHERE [Id] = {orderId}
                   AND [Status] = {TicketStatuses.PendingPayment}", ct);
-        }
 
-        await transaction.CommitAsync(ct);
+            if (rows > 0)
+            {
+                await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE TripSeats
+                    SET [Status] = {SeatStatuses.Available}, [LockedUntil] = NULL, [HeldByUserId] = NULL
+                    WHERE [Status] = {SeatStatuses.Pending}
+                      AND ({isCounterStaff} = CAST(1 AS bit) OR [HeldByUserId] IS NULL OR [HeldByUserId] = {userId})
+                      AND [Id] IN (SELECT [SeatId] FROM Tickets
+                                   WHERE [OrderId] = {orderId} AND [Status] = {TicketStatuses.PendingPayment})
+                      AND NOT EXISTS (SELECT 1 FROM Tickets tk
+                                      WHERE tk.[SeatId] = TripSeats.[Id]
+                                        AND tk.[OrderId] <> {orderId}
+                                        AND tk.[Status] <> {TicketStatuses.Cancelled})", ct);
+
+                await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE Tickets
+                    SET [Status] = {TicketStatuses.Cancelled}
+                    WHERE [OrderId] = {orderId}
+                      AND [Status] = {TicketStatuses.PendingPayment}", ct);
+            }
+
+            await transaction.CommitAsync(ct);
+            return rows;
+        });
 
         if (affected > 0)
             await _seatBroadcaster.SeatsChangedAsync(order.TripId);

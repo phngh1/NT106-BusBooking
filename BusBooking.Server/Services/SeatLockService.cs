@@ -49,77 +49,84 @@ public class SeatLockService : ISeatLockService
     /// </summary>
     public async Task ReleaseExpiredLocksAsync(int? tripId = null, CancellationToken ct = default)
     {
-        var now = DateTime.Now;
-        var releasedSeats = new List<(int SeatId, int TripId)>();
-
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        var connection = _db.Database.GetDbConnection();
-        if (connection.State != ConnectionState.Open)
-            await _db.Database.OpenConnectionAsync(ct);
-
-        await using (var cmd = connection.CreateCommand())
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var releasedSeats = await strategy.ExecuteAsync(async () =>
         {
-            cmd.Transaction = transaction.GetDbTransaction();
-            cmd.CommandText = tripId.HasValue
-                ? @"UPDATE TripSeats
-                    SET [Status] = @avail, [LockedUntil] = NULL, [HeldByUserId] = NULL
-                    OUTPUT INSERTED.[Id], INSERTED.[TripId]
-                    WHERE [TripId] = @tripId
-                      AND [Status] = @pending
-                      AND [LockedUntil] IS NOT NULL
-                      AND [LockedUntil] <= @now"
-                : @"UPDATE TripSeats
-                    SET [Status] = @avail, [LockedUntil] = NULL, [HeldByUserId] = NULL
-                    OUTPUT INSERTED.[Id], INSERTED.[TripId]
-                    WHERE [Status] = @pending
-                      AND [LockedUntil] IS NOT NULL
-                      AND [LockedUntil] <= @now";
+            var now = DateTime.Now;
+            var seats = new List<(int SeatId, int TripId)>();
 
-            AddParam(cmd, "@avail", SeatStatuses.Available);
-            AddParam(cmd, "@pending", SeatStatuses.Pending);
-            AddParam(cmd, "@now", now);
-            if (tripId.HasValue)
-                AddParam(cmd, "@tripId", tripId.Value);
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
+            var connection = _db.Database.GetDbConnection();
+            if (connection.State != ConnectionState.Open)
+                await _db.Database.OpenConnectionAsync(ct);
+
+            await using (var cmd = connection.CreateCommand())
             {
-                releasedSeats.Add((reader.GetInt32(0), reader.GetInt32(1)));
-            }
-        }
+                cmd.Transaction = transaction.GetDbTransaction();
+                cmd.CommandText = tripId.HasValue
+                    ? @"UPDATE TripSeats
+                        SET [Status] = @avail, [LockedUntil] = NULL, [HeldByUserId] = NULL
+                        OUTPUT INSERTED.[Id], INSERTED.[TripId]
+                        WHERE [TripId] = @tripId
+                          AND [Status] = @pending
+                          AND [LockedUntil] IS NOT NULL
+                          AND [LockedUntil] <= @now"
+                    : @"UPDATE TripSeats
+                        SET [Status] = @avail, [LockedUntil] = NULL, [HeldByUserId] = NULL
+                        OUTPUT INSERTED.[Id], INSERTED.[TripId]
+                        WHERE [Status] = @pending
+                          AND [LockedUntil] IS NOT NULL
+                          AND [LockedUntil] <= @now";
 
-        if (releasedSeats.Count == 0)
-        {
+                AddParam(cmd, "@avail", SeatStatuses.Available);
+                AddParam(cmd, "@pending", SeatStatuses.Pending);
+                AddParam(cmd, "@now", now);
+                if (tripId.HasValue)
+                    AddParam(cmd, "@tripId", tripId.Value);
+
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    seats.Add((reader.GetInt32(0), reader.GetInt32(1)));
+                }
+            }
+
+            if (seats.Count == 0)
+            {
+                await PurgeAbandonedTicketsAsync(ct);
+                await transaction.CommitAsync(ct);
+                return seats;
+            }
+
+            var seatIds = seats.Select(s => s.SeatId).Distinct().ToList();
+            var affectedOrderIds = await _db.Tickets
+                .Where(t => seatIds.Contains(t.SeatId) && t.Status == TicketStatuses.PendingPayment && t.OrderId.HasValue)
+                .Select(t => t.OrderId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+
+            await _db.Tickets
+                .Where(t => seatIds.Contains(t.SeatId) && t.Status == TicketStatuses.PendingPayment)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatuses.Cancelled), ct);
+
+            if (affectedOrderIds.Count > 0)
+            {
+                // Đơn hàng chờ thanh toán mà mọi vé bên trong đã bị hủy (hết hạn giữ ghế) thì hủy theo.
+                await _db.Orders
+                    .Where(o => affectedOrderIds.Contains(o.Id)
+                                && o.Status == TicketStatuses.PendingPayment
+                                && !o.Tickets.Any(t => t.Status != TicketStatuses.Cancelled))
+                    .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, TicketStatuses.Cancelled), ct);
+            }
+
             await PurgeAbandonedTicketsAsync(ct);
             await transaction.CommitAsync(ct);
-            return;
-        }
+            return seats;
+        });
 
-        var seatIds = releasedSeats.Select(s => s.SeatId).Distinct().ToList();
-        var affectedOrderIds = await _db.Tickets
-            .Where(t => seatIds.Contains(t.SeatId) && t.Status == TicketStatuses.PendingPayment && t.OrderId.HasValue)
-            .Select(t => t.OrderId!.Value)
-            .Distinct()
-            .ToListAsync(ct);
-
-        await _db.Tickets
-            .Where(t => seatIds.Contains(t.SeatId) && t.Status == TicketStatuses.PendingPayment)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatuses.Cancelled), ct);
-
-        if (affectedOrderIds.Count > 0)
-        {
-            // Đơn hàng chờ thanh toán mà mọi vé bên trong đã bị hủy (hết hạn giữ ghế) thì hủy theo.
-            await _db.Orders
-                .Where(o => affectedOrderIds.Contains(o.Id)
-                            && o.Status == TicketStatuses.PendingPayment
-                            && !o.Tickets.Any(t => t.Status != TicketStatuses.Cancelled))
-                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, TicketStatuses.Cancelled), ct);
-        }
-
-        await PurgeAbandonedTicketsAsync(ct);
-        await transaction.CommitAsync(ct);
-        await _broadcaster.SeatsChangedAsync(releasedSeats.Select(s => s.TripId));
+        if (releasedSeats.Count > 0)
+            await _broadcaster.SeatsChangedAsync(releasedSeats.Select(s => s.TripId));
     }
 
     /// <summary>
@@ -198,52 +205,60 @@ public class SeatLockService : ISeatLockService
         TimeSpan duration,
         CancellationToken ct = default)
     {
-        var now = DateTime.Now;
-        var heldUntil = now.Add(duration);
-
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        // Tuần tự hóa thao tác giữ ghế của cùng một khách trên cùng một chuyến để kiểm tra giới hạn ghế an toàn.
-        string lockKey = $"hold:{tripId}:{userId}";
-        await _db.Database.ExecuteSqlInterpolatedAsync(
-            $"EXEC sp_getapplock @Resource = {lockKey}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;",
-            ct);
-
-        // Số ghế khách đang chọn (chưa tạo đơn) trên chuyến, không tính ghế đang bấm (bấm lại để gia hạn).
-        int heldCount = await _db.TripSeats.CountAsync(s =>
-            s.TripId == tripId
-            && s.Id != seatId
-            && s.Status == SeatStatuses.Pending
-            && s.LockedUntil > now
-            && (s.HeldByUserId == userId
-                || s.Tickets.Any(t => t.CustomerId == userId && t.Status == TicketStatuses.PendingPayment)), ct);
-        if (heldCount >= maxSeats)
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
         {
-            await transaction.RollbackAsync(ct);
-            return (SeatHoldOutcome.LimitReached, default);
-        }
+            var now = DateTime.Now;
+            var heldUntil = now.Add(duration);
 
-        bool acquired = await TryAcquireSeatAsync(tripId, seatId, SeatStatuses.Pending, heldUntil, now, userId, ct);
-        if (!acquired)
-        {
-            await transaction.RollbackAsync(ct);
-            return (SeatHoldOutcome.Taken, default);
-        }
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        // Mỗi lần chọn thêm ghế thì cả nhóm ghế đang chọn được tính lại thời gian giữ (một đồng hồ chung).
-        await _db.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE TripSeats
-            SET [LockedUntil] = {heldUntil}
-            WHERE [TripId] = {tripId}
-              AND [Status] = {SeatStatuses.Pending}
-              AND [HeldByUserId] = {userId}
-              AND [LockedUntil] > {now}
-              AND NOT EXISTS (SELECT 1 FROM Tickets tk
-                              WHERE tk.[SeatId] = TripSeats.[Id] AND tk.[Status] = {TicketStatuses.PendingPayment})", ct);
+            // Tuần tự hóa thao tác giữ ghế của cùng một khách trên cùng một chuyến để kiểm tra giới hạn ghế an toàn.
+            string lockKey = $"hold:{tripId}:{userId}";
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"EXEC sp_getapplock @Resource = {lockKey}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;",
+                ct);
 
-        await transaction.CommitAsync(ct);
-        await _broadcaster.SeatsChangedAsync(tripId);
-        return (SeatHoldOutcome.Held, heldUntil);
+            // Số ghế khách đang chọn (chưa tạo đơn) trên chuyến, không tính ghế đang bấm (bấm lại để gia hạn).
+            int heldCount = await _db.TripSeats.CountAsync(s =>
+                s.TripId == tripId
+                && s.Id != seatId
+                && s.Status == SeatStatuses.Pending
+                && s.LockedUntil > now
+                && (s.HeldByUserId == userId
+                    || s.Tickets.Any(t => t.CustomerId == userId && t.Status == TicketStatuses.PendingPayment)), ct);
+            if (heldCount >= maxSeats)
+            {
+                await transaction.RollbackAsync(ct);
+                return (Outcome: SeatHoldOutcome.LimitReached, HeldUntil: default(DateTime));
+            }
+
+            bool acquired = await TryAcquireSeatAsync(tripId, seatId, SeatStatuses.Pending, heldUntil, now, userId, ct);
+            if (!acquired)
+            {
+                await transaction.RollbackAsync(ct);
+                return (Outcome: SeatHoldOutcome.Taken, HeldUntil: default(DateTime));
+            }
+
+            // Mỗi lần chọn thêm ghế thì cả nhóm ghế đang chọn được tính lại thời gian giữ (một đồng hồ chung).
+            await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE TripSeats
+                SET [LockedUntil] = {heldUntil}
+                WHERE [TripId] = {tripId}
+                  AND [Status] = {SeatStatuses.Pending}
+                  AND [HeldByUserId] = {userId}
+                  AND [LockedUntil] > {now}
+                  AND NOT EXISTS (SELECT 1 FROM Tickets tk
+                                  WHERE tk.[SeatId] = TripSeats.[Id] AND tk.[Status] = {TicketStatuses.PendingPayment})", ct);
+
+            await transaction.CommitAsync(ct);
+            return (Outcome: SeatHoldOutcome.Held, HeldUntil: heldUntil);
+        });
+
+        if (result.Outcome == SeatHoldOutcome.Held)
+            await _broadcaster.SeatsChangedAsync(tripId);
+
+        return result;
     }
 
     public async Task<int> ReleaseHoldsAsync(int tripId, int userId, int? seatId, CancellationToken ct = default)

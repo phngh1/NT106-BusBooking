@@ -131,126 +131,145 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         string seatList = string.Join(", ", tickets.Select(t => t.SeatCode));
 
         var paidAt = DateTime.Now;
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        bool isCash = paymentMethod == PaymentMethods.Cash;
+        string channelDisplay = isCash ? "tiền mặt tại quầy" : "chuyển khoản VietQR";
 
-        // Chiếm đơn nguyên tử từ "Chờ thanh toán" -> "Đã thanh toán" để chặn hủy đơn / webhook trùng chạy song song.
-        int claimed = await _db.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE Orders
-            SET [Status] = {TicketStatuses.Paid},
-                [PaymentMethod] = {paymentMethod},
-                [PaymentTransId] = {transId},
-                [PaidAt] = {paidAt}
-            WHERE [Id] = {orderInfo.Id}
-              AND [Status] = {TicketStatuses.PendingPayment}", ct);
-
-        if (claimed == 0)
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var (txOutcome, earlyResult, notif) = await strategy.ExecuteAsync<(string Outcome, (bool Success, PaymentStatusResponseData? Data, string Message)? EarlyResult, Notification? Notif)>(async () =>
         {
-            await transaction.RollbackAsync(ct);
-            var latest = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId, ct);
-            if (latest.Status == TicketStatuses.Paid)
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
+            // Chiếm đơn nguyên tử từ "Chờ thanh toán" -> "Đã thanh toán" để chặn hủy đơn / webhook trùng chạy song song.
+            int claimed = await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE Orders
+                SET [Status] = {TicketStatuses.Paid},
+                    [PaymentMethod] = {paymentMethod},
+                    [PaymentTransId] = {transId},
+                    [PaidAt] = {paidAt}
+                WHERE [Id] = {orderInfo.Id}
+                  AND [Status] = {TicketStatuses.PendingPayment}", ct);
+
+            if (claimed == 0)
             {
-                return (true, new PaymentStatusResponseData
+                await transaction.RollbackAsync(ct);
+                var latest = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId, ct);
+                if (latest.Status == TicketStatuses.Paid)
                 {
-                    OrderId = latest.Id,
-                    OrderCode = latest.OrderCode,
-                    Status = latest.Status,
-                    PaidAt = latest.PaidAt
-                }, "Giao dịch đã được ghi nhận trước đó");
+                    return ("early", (true, new PaymentStatusResponseData
+                    {
+                        OrderId = latest.Id,
+                        OrderCode = latest.OrderCode,
+                        Status = latest.Status,
+                        PaidAt = latest.PaidAt
+                    }, "Giao dịch đã được ghi nhận trước đó"), null);
+                }
+
+                if (transId.HasValue)
+                {
+                    await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                        UPDATE Orders
+                        SET [PaymentMethod] = {paymentMethod},
+                            [PaymentTransId] = {transId}
+                        WHERE [Id] = {orderInfo.Id}
+                          AND [PaymentTransId] IS NULL", ct);
+                }
+
+                return ("early", (false, null, "Đơn hàng đã bị hủy trước khi xác nhận thanh toán"), null);
             }
 
-            if (transId.HasValue)
+            string? currentTripStatus = await _db.Trips.AsNoTracking()
+                .Where(t => t.Id == orderInfo.TripId)
+                .Select(t => t.Status)
+                .FirstOrDefaultAsync(ct);
+
+            if (currentTripStatus == TripStatuses.Cancelled)
             {
-                await _db.Database.ExecuteSqlInterpolatedAsync($@"
-                    UPDATE Orders
-                    SET [PaymentMethod] = {paymentMethod},
-                        [PaymentTransId] = {transId}
-                    WHERE [Id] = {orderInfo.Id}
-                      AND [PaymentTransId] IS NULL", ct);
+                await CancelClaimedOrderInTransactionAsync(orderInfo.Id, orderInfo.CustomerId, seatIds, releaseSeats: true, ct);
+                await transaction.CommitAsync(ct);
+                return ("trip_cancelled", null, null);
             }
 
-            return (false, null, "Đơn hàng đã bị hủy trước khi xác nhận thanh toán");
-        }
+            // Thanh toán đến sau khi hết hạn giữ ghế hoặc ghế đã có khách khác giữ/đặt: không bán trùng / không hồi sinh vé đã hủy.
+            // Lưu ý: với đơn bán tại quầy (Channel == Direct), HeldByUserId là mã nhân viên tạo đơn chứ không phải CustomerId.
+            bool anyTicketCancelled = await _db.Tickets.AnyAsync(
+                t => t.OrderId == orderInfo.Id && t.Status == TicketStatuses.Cancelled, ct);
+            bool seatTakenByOthers = await _db.Tickets.AnyAsync(
+                t => seatIds.Contains(t.SeatId)
+                     && !ticketIds.Contains(t.Id)
+                     && t.Status != TicketStatuses.Cancelled, ct)
+                || await _db.TripSeats.AnyAsync(
+                    s => seatIds.Contains(s.Id)
+                         && (s.Status == SeatStatuses.Booked
+                             || (s.Status == SeatStatuses.Pending
+                                 && orderInfo.Channel == BookingChannels.Online
+                                 && orderInfo.CustomerId.HasValue
+                                 && s.HeldByUserId.HasValue
+                                 && s.HeldByUserId != orderInfo.CustomerId)), ct);
 
-        string? currentTripStatus = await _db.Trips.AsNoTracking()
-            .Where(t => t.Id == orderInfo.TripId)
-            .Select(t => t.Status)
-            .FirstOrDefaultAsync(ct);
+            if (anyTicketCancelled || seatTakenByOthers)
+            {
+                await CancelClaimedOrderInTransactionAsync(
+                    orderInfo.Id, orderInfo.CustomerId, seatIds, releaseSeats: !seatTakenByOthers, ct);
+                await transaction.CommitAsync(ct);
+                return ("seat_taken", null, null);
+            }
 
-        if (currentTripStatus == TripStatuses.Cancelled)
-        {
-            await CancelClaimedOrderInTransactionAsync(orderInfo.Id, orderInfo.CustomerId, seatIds, releaseSeats: true, ct);
+            await _db.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE Tickets
+                SET [Status] = {TicketStatuses.Paid},
+                    [PaymentMethod] = {paymentMethod},
+                    [PaymentTransId] = {transId},
+                    [PaidAt] = {paidAt}
+                WHERE [OrderId] = {orderInfo.Id}
+                  AND [Status] = {TicketStatuses.PendingPayment}", ct);
+
+            if (seatIds.Count > 0)
+            {
+                await _db.TripSeats
+                    .Where(s => seatIds.Contains(s.Id))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.Status, SeatStatuses.Booked)
+                        .SetProperty(x => x.LockedUntil, (DateTime?)null)
+                        .SetProperty(x => x.HeldByUserId, (int?)null), ct);
+            }
+
+            Notification? createdNotif = null;
+            if (orderInfo.CustomerId.HasValue)
+            {
+                createdNotif = new Notification
+                {
+                    UserId = orderInfo.CustomerId.Value,
+                    Type = NotificationTypes.PaymentConfirmed,
+                    Title = "Thanh toán thành công",
+                    Content = $"Đơn {orderInfo.OrderCode} ({orderInfo.RouteName}, {tickets.Count} vé: {seatList}) đã được thanh toán qua {channelDisplay}.",
+                    IsRead = false,
+                    CreatedAt = paidAt
+                };
+                _db.Notifications.Add(createdNotif);
+                await _db.SaveChangesAsync(ct);
+            }
+
             await transaction.CommitAsync(ct);
+            return ("paid", null, createdNotif);
+        });
+
+        if (txOutcome == "early" && earlyResult.HasValue)
+            return earlyResult.Value;
+
+        if (txOutcome == "trip_cancelled")
+        {
             await _seatBroadcaster.SeatsChangedAsync(orderInfo.TripId);
             return (false, null, "Chuyến xe đã bị hủy, không thể ghi nhận vé");
         }
 
-        // Thanh toán đến sau khi hết hạn giữ ghế hoặc ghế đã có khách khác giữ/đặt: không bán trùng / không hồi sinh vé đã hủy.
-        // Lưu ý: với đơn bán tại quầy (Channel == Direct), HeldByUserId là mã nhân viên tạo đơn chứ không phải CustomerId.
-        bool anyTicketCancelled = await _db.Tickets.AnyAsync(
-            t => t.OrderId == orderInfo.Id && t.Status == TicketStatuses.Cancelled, ct);
-        bool seatTakenByOthers = await _db.Tickets.AnyAsync(
-            t => seatIds.Contains(t.SeatId)
-                 && !ticketIds.Contains(t.Id)
-                 && t.Status != TicketStatuses.Cancelled, ct)
-            || await _db.TripSeats.AnyAsync(
-                s => seatIds.Contains(s.Id)
-                     && (s.Status == SeatStatuses.Booked
-                         || (s.Status == SeatStatuses.Pending
-                             && orderInfo.Channel == BookingChannels.Online
-                             && orderInfo.CustomerId.HasValue
-                             && s.HeldByUserId.HasValue
-                             && s.HeldByUserId != orderInfo.CustomerId)), ct);
-
-        if (anyTicketCancelled || seatTakenByOthers)
+        if (txOutcome == "seat_taken")
         {
-            await CancelClaimedOrderInTransactionAsync(
-                orderInfo.Id, orderInfo.CustomerId, seatIds, releaseSeats: !seatTakenByOthers, ct);
-            await transaction.CommitAsync(ct);
             await _seatBroadcaster.SeatsChangedAsync(orderInfo.TripId);
             _logger.LogWarning("Đơn {OrderCode} thanh toán muộn nhưng ghế đã thuộc đơn khác hoặc hết hạn giữ, đã hủy đơn (TransId={TransId}).",
                 orderInfo.OrderCode, transId);
             return (false, null, "Ghế trong đơn hàng đã hết thời gian giữ và được người khác đặt");
         }
 
-        await _db.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE Tickets
-            SET [Status] = {TicketStatuses.Paid},
-                [PaymentMethod] = {paymentMethod},
-                [PaymentTransId] = {transId},
-                [PaidAt] = {paidAt}
-            WHERE [OrderId] = {orderInfo.Id}
-              AND [Status] = {TicketStatuses.PendingPayment}", ct);
-
-        if (seatIds.Count > 0)
-        {
-            await _db.TripSeats
-                .Where(s => seatIds.Contains(s.Id))
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(x => x.Status, SeatStatuses.Booked)
-                    .SetProperty(x => x.LockedUntil, (DateTime?)null)
-                    .SetProperty(x => x.HeldByUserId, (int?)null), ct);
-        }
-
-        bool isCash = paymentMethod == PaymentMethods.Cash;
-        string channelDisplay = isCash ? "tiền mặt tại quầy" : "chuyển khoản VietQR";
-
-        Notification? notif = null;
-        if (orderInfo.CustomerId.HasValue)
-        {
-            notif = new Notification
-            {
-                UserId = orderInfo.CustomerId.Value,
-                Type = NotificationTypes.PaymentConfirmed,
-                Title = "Thanh toán thành công",
-                Content = $"Đơn {orderInfo.OrderCode} ({orderInfo.RouteName}, {tickets.Count} vé: {seatList}) đã được thanh toán qua {channelDisplay}.",
-                IsRead = false,
-                CreatedAt = paidAt
-            };
-            _db.Notifications.Add(notif);
-            await _db.SaveChangesAsync(ct);
-        }
-
-        await transaction.CommitAsync(ct);
         await _seatBroadcaster.SeatsChangedAsync(orderInfo.TripId);
 
         try
