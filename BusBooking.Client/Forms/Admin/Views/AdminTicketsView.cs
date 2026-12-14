@@ -132,9 +132,9 @@ public class formQuanLyVe : Form
             FillColor = AppTheme.SuccessBg,
             HoverColor = Color.FromArgb(209, 250, 229),
             ForeColor = AppTheme.SuccessFg,
-            Size = new Size(120, 38),
+            Size = new Size(146, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 570, 9)
+            Location = new Point(toolbar.Width - 596, 9)
         };
         btnExport.Click += (_, _) => ExportCsv();
 

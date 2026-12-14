@@ -89,7 +89,7 @@ public class formBanVeTaiQuay : Form
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
             Location = new Point(628, 36),
-            Size = new Size(140, 42)
+            Size = new Size(160, 42)
         };
         _btnSearch.Click += async (_, _) => await SearchAsync();
 
@@ -100,8 +100,8 @@ public class formBanVeTaiQuay : Form
             IconSize = 14,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Location = new Point(780, 36),
-            Size = new Size(165, 42)
+            Location = new Point(798, 36),
+            Size = new Size(175, 42)
         };
         _btnQuickBook.Click += async (_, _) =>
         {

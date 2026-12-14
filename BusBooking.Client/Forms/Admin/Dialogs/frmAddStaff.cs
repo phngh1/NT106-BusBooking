@@ -80,8 +80,7 @@ public class frmAddStaff : Form
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
             ForeColor = Color.White,
-            Size = new Size(96, 36),
-            DialogResult = DialogResult.OK
+            Size = new Size(96, 36)
         };
         btnSave.Click += async (_, _) => await SaveAsync(btnSave);
 

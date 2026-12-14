@@ -44,8 +44,8 @@ public static class UiHelper
     {
         try
         {
-            button?.SetLoading(true, loadingText);
-            if (owner != null) owner.Cursor = Cursors.WaitCursor;
+            if (button != null && !button.IsDisposed) button.SetLoading(true, loadingText);
+            if (owner != null && !owner.IsDisposed) owner.Cursor = Cursors.WaitCursor;
             await action();
         }
         catch (Exception ex)
@@ -54,16 +54,22 @@ public static class UiHelper
         }
         finally
         {
-            button?.SetLoading(false);
+            if (button != null && !button.IsDisposed) button.SetLoading(false);
             if (owner != null && !owner.IsDisposed) owner.Cursor = Cursors.Default;
         }
     }
 
     public static void ShowError(string message, IWin32Window? owner = null)
-        => MessageBox.Show(owner, message, "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    {
+        var safeOwner = owner is Control c && (c.IsDisposed || !c.IsHandleCreated) ? null : owner;
+        MessageBox.Show(safeOwner, message, "Thông báo lỗi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
 
     public static void ShowInfo(string message, IWin32Window? owner = null)
-        => MessageBox.Show(owner, message, "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    {
+        var safeOwner = owner is Control c && (c.IsDisposed || !c.IsHandleCreated) ? null : owner;
+        MessageBox.Show(safeOwner, message, "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
 
     /// <summary>
     /// Tìm màu nền thực tế của container cha (bỏ qua Transparent) để khử triệt để viền vuông/góc đen cho các control bo tròn.
