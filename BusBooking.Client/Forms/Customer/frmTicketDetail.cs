@@ -34,7 +34,11 @@ public class frmTicketDetail : Form
     public frmTicketDetail(TicketDetailDto detail)
     {
         Text = $"Chi tiết vé điện tử - {detail.TicketCode}";
+#if DEBUG
+        Size = new Size(560, 610);
+#else
         Size = new Size(560, 585);
+#endif
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -131,8 +135,9 @@ public class frmTicketDetail : Form
         AddInfo("Tổng tiền", $"{AppTheme.FormatVnd(detail.TotalAmount)}", AppTheme.Accent);
 
         bool isCounterStaff = SessionManager.IsInRole(UserRoles.Staff, UserRoles.Admin);
+        bool canUseVietQr = SessionManager.IsInRole(UserRoles.Customer, UserRoles.Staff, UserRoles.Admin);
 #if DEBUG
-        bool canConfirmPayment = SessionManager.IsInRole(UserRoles.Customer, UserRoles.Staff, UserRoles.Admin);
+        bool canConfirmPayment = canUseVietQr;
 #else
         bool canConfirmPayment = false;
 #endif
@@ -148,28 +153,47 @@ public class frmTicketDetail : Form
                 FillColor = AppTheme.Accent,
                 HoverColor = AppTheme.AccentHover,
                 ForeColor = Color.White,
-                Location = new Point(26, 424),
+                Location = new Point(26, 418),
                 Size = new Size(146, 38),
                 Enabled = canPayPending
             };
             card.Controls.Add(btnCashConfirm);
         }
 
+        ModernButton? btnVietQr = null;
+        if (canUseVietQr)
+        {
+            btnVietQr = new ModernButton
+            {
+                Text = "Thanh toán VietQR",
+                Icon = FontAwesome.Sharp.IconChar.Qrcode,
+                FillColor = AppTheme.VietQrBrand,
+                HoverColor = Color.FromArgb(17, 94, 89),
+                ForeColor = Color.White,
+                Location = new Point(isCounterStaff ? 180 : 26, 418),
+                Size = new Size(isCounterStaff ? 186 : 230, 38),
+                Enabled = canPayPending
+            };
+            card.Controls.Add(btnVietQr);
+        }
+
         _btnSimulatePaid = new ModernButton
         {
             Text = "Xác nhận thanh toán",
             Icon = FontAwesome.Sharp.IconChar.CheckCircle,
-            FillColor = AppTheme.VietQrBrand,
-            HoverColor = Color.FromArgb(17, 94, 89),
-            ForeColor = Color.White,
-            Location = new Point(isCounterStaff ? 180 : 90, 424),
-            Size = new Size(isCounterStaff ? 186 : 250, 38),
+            FillColor = AppTheme.PrimarySoft,
+            HoverColor = Color.FromArgb(219, 234, 254),
+            ForeColor = AppTheme.Primary,
+            Location = new Point(26, 466),
+            Size = new Size(230, 34),
             Visible = canConfirmPayment,
             Enabled = canPayPending && canConfirmPayment
         };
-        _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge, btnCashConfirm);
+        _btnSimulatePaid.Click += async (_, _) => await SimulatePaymentAsync(detail, badge, btnCashConfirm, btnVietQr);
         if (btnCashConfirm != null)
-            btnCashConfirm.Click += async (_, _) => await ConfirmCashAsync(detail, badge, btnCashConfirm);
+            btnCashConfirm.Click += async (_, _) => await ConfirmCashAsync(detail, badge, btnCashConfirm, btnVietQr);
+        if (btnVietQr != null)
+            btnVietQr.Click += async (_, _) => await OpenVietQrAsync(detail, badge, btnVietQr, btnCashConfirm);
         card.Controls.Add(_btnSimulatePaid);
 
         void OnPaymentConfirmed(PaymentConfirmedEventDto evt)
@@ -184,6 +208,7 @@ public class frmTicketDetail : Form
                     _btnSimulatePaid?.SetLoading(false);
                     if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
                     if (btnCashConfirm != null) btnCashConfirm.Enabled = false;
+                    if (btnVietQr != null) btnVietQr.Enabled = false;
                 });
             }
         }
@@ -195,7 +220,7 @@ public class frmTicketDetail : Form
             Text = "Đóng",
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Location = new Point(isCounterStaff ? 374 : 350, 424),
+            Location = new Point(isCounterStaff ? 374 : 350, 418),
             Size = new Size(isCounterStaff ? 96 : 120, 38)
         };
         btnClose.Click += (_, _) => Close();
@@ -274,7 +299,52 @@ public class frmTicketDetail : Form
         }
     }
 
-    private async Task ConfirmCashAsync(TicketDetailDto detail, BadgeLabel badge, ModernButton btnCash)
+    private async Task OpenVietQrAsync(
+        TicketDetailDto detail,
+        BadgeLabel badge,
+        ModernButton btnVietQr,
+        ModernButton? btnCashConfirm)
+    {
+        if (!detail.OrderId.HasValue) return;
+
+        await UiHelper.RunButtonActionAsync(btnVietQr, "Đang mở QR...", async () =>
+        {
+            var res = await ApiClient.GetAsync<BookingResponseData>(
+                $"api/bookings/orders/{detail.OrderId.Value}/payment-info");
+
+            if (!res.Success || res.Data == null)
+            {
+                UiHelper.ShowError(res.Message, this);
+                return;
+            }
+
+            var tripSummary = new TripSearchItemDto
+            {
+                TripId = detail.Trip.TripId,
+                TripCode = detail.Trip.TripCode,
+                RouteName = detail.Trip.RouteName,
+                DepartureTime = detail.Trip.DepartureTime
+            };
+            string seatCodes = res.Data.Tickets.Count > 0
+                ? string.Join(", ", res.Data.Tickets.Select(t => t.SeatCode))
+                : detail.SeatCode;
+
+            using var qrForm = new frmPaymentQR(res.Data, tripSummary, seatCodes, detail.Passenger.Name);
+            qrForm.ShowDialog(this);
+
+            if (qrForm.PaymentCompleted)
+            {
+                detail.Status = TicketStatuses.Paid;
+                PaymentUpdated = true;
+                badge.SetSemanticStatus(detail.Status);
+                btnVietQr.Enabled = false;
+                if (btnCashConfirm != null) btnCashConfirm.Enabled = false;
+                if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
+            }
+        }, this);
+    }
+
+    private async Task ConfirmCashAsync(TicketDetailDto detail, BadgeLabel badge, ModernButton btnCash, ModernButton? btnVietQr)
     {
         if (!detail.OrderId.HasValue) return;
 
@@ -293,12 +363,13 @@ public class frmTicketDetail : Form
             PaymentUpdated = true;
             badge.SetSemanticStatus(detail.Status);
             btnCash.Enabled = false;
+            if (btnVietQr != null) btnVietQr.Enabled = false;
             if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
             UiHelper.ShowInfo("Đã xác nhận thu tiền mặt thành công.", this);
         }, this);
     }
 
-    private async Task SimulatePaymentAsync(TicketDetailDto detail, BadgeLabel badge, ModernButton? btnCashConfirm)
+    private async Task SimulatePaymentAsync(TicketDetailDto detail, BadgeLabel badge, ModernButton? btnCashConfirm, ModernButton? btnVietQr)
     {
         if (!detail.OrderId.HasValue) return;
 
@@ -318,6 +389,7 @@ public class frmTicketDetail : Form
             badge.SetSemanticStatus(detail.Status);
             if (_btnSimulatePaid != null) _btnSimulatePaid.Enabled = false;
             if (btnCashConfirm != null) btnCashConfirm.Enabled = false;
+            if (btnVietQr != null) btnVietQr.Enabled = false;
             UiHelper.ShowInfo("Thanh toán thành công.", this);
         }, this);
     }

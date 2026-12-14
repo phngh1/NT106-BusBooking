@@ -278,6 +278,52 @@ public class BookingsController : ControllerBase
         return Ok(ApiResponse<PaymentStatusResponseData>.Ok(data, "Thành công"));
     }
 
+    // 16b. GET /api/bookings/orders/{orderId}/payment-info (Lấy lại thông tin & mã VietQR cho đơn đang chờ thanh toán)
+    [HttpGet("orders/{orderId:int}/payment-info")]
+    public async Task<IActionResult> GetOrderPaymentInfo(int orderId, CancellationToken ct)
+    {
+        if (!User.TryGetUserId(out int userId))
+            return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.Tickets)
+                .ThenInclude(t => t.Seat)
+            .FirstOrDefaultAsync(o => o.Id == orderId, ct);
+
+        if (order == null)
+            return NotFound(ApiResponse.Fail("Không tìm thấy đơn hàng"));
+
+        bool isCounterStaff = User.IsInRole(UserRoles.Staff) || User.IsInRole(UserRoles.Admin);
+        if (!isCounterStaff && order.CustomerId != userId)
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Đơn hàng không thuộc về người dùng hiện tại"));
+
+        if (order.Status != TicketStatuses.PendingPayment)
+            return Conflict(ApiResponse.Fail($"Đơn hàng đang ở trạng thái \"{order.Status}\", không thể thanh toán"));
+
+        var paymentInfo = _vietQrService.CreatePaymentInfo(order.OrderCode, (long)order.TotalAmount);
+        var data = new BookingResponseData
+        {
+            OrderId = order.Id,
+            OrderCode = order.OrderCode,
+            Status = order.Status,
+            TotalAmount = order.TotalAmount,
+            Tickets = order.Tickets
+                .OrderBy(t => t.Seat.SeatCode)
+                .Select(t => new OrderTicketDto
+                {
+                    TicketId = t.Id,
+                    TicketCode = t.TicketCode,
+                    SeatCode = t.Seat.SeatCode,
+                    Amount = t.TotalAmount
+                })
+                .ToList(),
+            Payment = paymentInfo
+        };
+
+        return Ok(ApiResponse<BookingResponseData>.Ok(data, "Thành công"));
+    }
+
     // POST /api/bookings/orders/{orderId}/cancel
     // Khách đóng màn hình QR mà chưa thanh toán: hủy cả đơn (mọi vé trong đơn) và trả ghế ngay,
     // không phải chờ hết 10 phút giữ ghế. Đơn đã thanh toán thì không hủy, chỉ trả về trạng thái hiện tại.
