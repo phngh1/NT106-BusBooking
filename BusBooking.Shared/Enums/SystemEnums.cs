@@ -110,7 +110,7 @@ public static class TicketStatuses
 /// </summary>
 public static class PaymentMethods
 {
-    public const string MoMo = "MoMo";
+    public const string VietQR = "VietQR";
     public const string Cash = "Tiền mặt";
 }
 

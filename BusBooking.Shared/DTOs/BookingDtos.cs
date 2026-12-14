@@ -54,7 +54,7 @@ public class RoutePointDto
     public string Address { get; set; } = string.Empty;
 }
 
-// ---------------- BOOKINGS & MOMO PAYMENT ----------------
+// ---------------- BOOKINGS & VIETQR PAYMENT ----------------
 public class CreateBookingRequest
 {
     public int TripId { get; set; }
@@ -92,27 +92,10 @@ public class BookingResponseData
 
 public class PaymentInfoDto
 {
-    public string Provider { get; set; } = "MoMo";
+    public string Provider { get; set; } = "VietQR";
     public string OrderId { get; set; } = string.Empty;
     public string PayUrl { get; set; } = string.Empty;
     public string QrCodeUrl { get; set; } = string.Empty;
-}
-
-public class MomoIpnRequest
-{
-    public string PartnerCode { get; set; } = string.Empty;
-    public string OrderId { get; set; } = string.Empty;
-    public string RequestId { get; set; } = string.Empty;
-    public long Amount { get; set; }
-    public string OrderInfo { get; set; } = string.Empty;
-    public string OrderType { get; set; } = "momo_wallet";
-    public long TransId { get; set; }
-    public int ResultCode { get; set; }
-    public string Message { get; set; } = string.Empty;
-    public string PayType { get; set; } = "qr";
-    public long ResponseTime { get; set; }
-    public string ExtraData { get; set; } = string.Empty;
-    public string Signature { get; set; } = string.Empty;
 }
 
 public class PaymentStatusResponseData
@@ -128,6 +111,22 @@ public class PaymentConfirmedEventDto
     public int OrderId { get; set; }
     public string OrderCode { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
+}
+
+public class SePayWebhookRequest
+{
+    public long Id { get; set; }
+    public string? Gateway { get; set; }
+    public string? TransactionDate { get; set; }
+    public string? AccountNumber { get; set; }
+    public string? Code { get; set; }
+    public string? Content { get; set; }
+    public string? TransferType { get; set; }
+    public decimal TransferAmount { get; set; }
+    public decimal? Accumulated { get; set; }
+    public string? SubAccount { get; set; }
+    public string? ReferenceCode { get; set; }
+    public string? Description { get; set; }
 }
 
 // ---------------- CUSTOMER TICKETS ----------------

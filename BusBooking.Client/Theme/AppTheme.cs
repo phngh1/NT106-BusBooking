@@ -20,7 +20,7 @@ public static class AppTheme
     public static readonly Color AccentHover = ColorTranslator.FromHtml("#EA580C");
     public static readonly Color AccentSoft = ColorTranslator.FromHtml("#FFF7ED");
 
-    public static readonly Color MomoBrand = ColorTranslator.FromHtml("#A50064");
+    public static readonly Color VietQrBrand = ColorTranslator.FromHtml("#0F766E");
 
     public static readonly Color SidebarBg = ColorTranslator.FromHtml("#0B0F19");
     public static readonly Color SidebarHover = ColorTranslator.FromHtml("#1E293B");

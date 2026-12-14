@@ -5,7 +5,7 @@ namespace BusBooking.Server.Entities;
 
 /// <summary>
 /// Đơn hàng: một lần đặt và một lần thanh toán cho nhiều ghế trên cùng một chuyến.
-/// Mỗi ghế vẫn là một vé (Ticket) riêng có mã vé riêng; OrderCode được dùng làm orderId khi gọi MoMo.
+/// Mỗi ghế vẫn là một vé (Ticket) riêng có mã vé riêng; OrderCode được dùng làm nội dung chuyển khoản VietQR.
 /// </summary>
 public class Order
 {

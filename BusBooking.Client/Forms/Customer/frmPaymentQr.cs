@@ -11,7 +11,7 @@ using QRCoder;
 namespace BusBooking.Client.Forms.Customer;
 
 /// <summary>
-/// Màn hình Thanh toán MoMo QR: hiển thị thông tin vé, tải/sinh mã QR, nút kiểm tra fallback và tự động xác nhận qua SignalR.
+/// Màn hình Thanh toán VietQR: hiển thị thông tin vé, tải/sinh mã QR, nút giả lập/kiểm tra fallback và tự động xác nhận qua SignalR.
 /// </summary>
 public class frmPaymentQR : Form
 {
@@ -21,6 +21,7 @@ public class frmPaymentQR : Form
     private readonly Label _lblHint;
     private readonly ModernButton _btnSimulatePaid;
     private readonly ModernButton _btnCheckStatus;
+    private readonly bool _isRemoteQrUrl;
     private bool _isPaid;
 
     public bool PaymentCompleted => _isPaid;
@@ -32,8 +33,10 @@ public class frmPaymentQR : Form
         string? passengerName = null)
     {
         _booking = booking;
+        string qrPayload = GetQrPayload();
+        _isRemoteQrUrl = IsHttpUrl(qrPayload);
 
-        Text = $"Thanh toán MoMo - Vé {booking.OrderCode}";
+        Text = $"Thanh toán VietQR - Đơn {booking.OrderCode}";
         var workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
         Size = new Size(600, Math.Min(700, Math.Max(560, workArea.Height - 24)));
         StartPosition = FormStartPosition.CenterParent;
@@ -56,12 +59,12 @@ public class frmPaymentQR : Form
             Padding = new Padding(24)
         };
 
-        var momoHeader = new RoundedCardPanel
+        var qrHeader = new RoundedCardPanel
         {
             Location = new Point(24, 20),
             Size = new Size(492, 64),
             CornerRadius = 12,
-            SurfaceColor = AppTheme.MomoBrand,
+            SurfaceColor = AppTheme.VietQrBrand,
             BorderThickness = 0,
             Padding = new Padding(16, 10, 16, 10)
         };
@@ -71,33 +74,33 @@ public class frmPaymentQR : Form
             IconChar = IconChar.Qrcode,
             IconSize = 28,
             IconColor = Color.White,
-            BackColor = AppTheme.MomoBrand,
+            BackColor = AppTheme.VietQrBrand,
             Location = new Point(16, 16),
             Size = new Size(32, 32),
             SizeMode = PictureBoxSizeMode.CenterImage
         };
 
-        var lblMomoTitle = new Label
+        var lblHeaderTitle = new Label
         {
-            Text = "CỔNG THANH TOÁN VÍ MOMO",
+            Text = "CHUYỂN KHOẢN NGÂN HÀNG VIETQR",
             Font = AppTheme.CardTitleFont,
             ForeColor = Color.White,
-            BackColor = AppTheme.MomoBrand,
+            BackColor = AppTheme.VietQrBrand,
             AutoSize = true,
             Location = new Point(58, 12)
         };
 
         var lblOrder = new Label
         {
-            Text = $"Mã vé: {booking.OrderCode}  •  Đơn: {booking.Payment.OrderId}",
+            Text = $"Mã vé: {booking.OrderCode}  •  Đơn: {booking.Payment?.OrderId ?? booking.OrderCode}",
             Font = AppTheme.CaptionFont,
-            ForeColor = Color.FromArgb(252, 231, 243),
-            BackColor = AppTheme.MomoBrand,
+            ForeColor = Color.FromArgb(204, 251, 241),
+            BackColor = AppTheme.VietQrBrand,
             AutoSize = false,
             Size = new Size(450, 24),
             Location = new Point(58, 36)
         };
-        momoHeader.Controls.AddRange(new Control[] { iconQr, lblMomoTitle, lblOrder });
+        qrHeader.Controls.AddRange(new Control[] { iconQr, lblHeaderTitle, lblOrder });
 
         // Tóm tắt thông tin vé
         var ticketSummary = new RoundedCardPanel
@@ -157,7 +160,7 @@ public class frmPaymentQR : Form
             Location = new Point(165, 236),
             CornerRadius = 12,
             SurfaceColor = Color.White,
-            BorderColor = AppTheme.MomoBrand,
+            BorderColor = AppTheme.VietQrBrand,
             BorderThickness = 2,
             Padding = new Padding(10)
         };
@@ -167,13 +170,15 @@ public class frmPaymentQR : Form
             Dock = DockStyle.Fill,
             SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.White,
-            Image = GenerateQrBitmap(GetQrPayload())
+            Image = _isRemoteQrUrl ? null : GenerateQrBitmap(qrPayload)
         };
         qrFrame.Controls.Add(_picQr);
 
         _lblHint = new Label
         {
-            Text = "Quét mã QR bằng ứng dụng MoMo hoặc nhấn nút bên dưới.",
+            Text = _isRemoteQrUrl
+                ? "Đang tải mã VietQR..."
+                : "Quét mã VietQR bằng ứng dụng Ngân hàng hoặc nhấn nút bên dưới.",
             Font = AppTheme.CaptionFont,
             ForeColor = AppTheme.TextMuted,
             BackColor = AppTheme.CardSurface,
@@ -187,8 +192,8 @@ public class frmPaymentQR : Form
         {
             Text = "Xác nhận thanh toán",
             Icon = IconChar.CheckCircle,
-            FillColor = AppTheme.MomoBrand,
-            HoverColor = Color.FromArgb(131, 24, 67),
+            FillColor = AppTheme.VietQrBrand,
+            HoverColor = Color.FromArgb(17, 94, 89),
             ForeColor = Color.White,
             Location = new Point(24, 502),
             Size = new Size(238, 40)
@@ -212,17 +217,37 @@ public class frmPaymentQR : Form
         // Hien bang
         card.Controls.AddRange(new Control[]
         {
-            momoHeader, ticketSummary, lblAmount, _statusBadge,
+            qrHeader, ticketSummary, lblAmount, _statusBadge,
             qrFrame, _lblHint,
              _btnCheckStatus, _btnSimulatePaid // Them vao nut gia lap
         });
 
         Controls.Add(card);
         SignalRService.Instance.PaymentConfirmed += OnRealtimePaymentConfirmed;
+        SignalRService.Instance.ConnectionStateChanged += OnSignalRStateChanged;
+        Load += async (_, _) =>
+        {
+            await SignalRService.Instance.JoinOrderAsync(_booking.OrderId);
+            if (_isRemoteQrUrl)
+                await TryLoadRemoteQrImageAsync();
+        };
         FormClosed += (_, _) =>
         {
             SignalRService.Instance.PaymentConfirmed -= OnRealtimePaymentConfirmed;
+            SignalRService.Instance.ConnectionStateChanged -= OnSignalRStateChanged;
+            _ = SignalRService.Instance.LeaveOrderAsync(_booking.OrderId);
+            _picQr.Image?.Dispose();
         };
+    }
+
+    private static bool IsHttpUrl(string value)
+        => Uri.TryCreate(value, UriKind.Absolute, out var uri)
+           && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    private void OnSignalRStateChanged(bool connected)
+    {
+        if (connected && _booking.OrderId > 0)
+            _ = SignalRService.Instance.JoinOrderAsync(_booking.OrderId);
     }
 
     private string GetQrPayload()
@@ -231,12 +256,48 @@ public class frmPaymentQR : Form
             return _booking.Payment.QrCodeUrl;
         if (!string.IsNullOrWhiteSpace(_booking.Payment?.PayUrl))
             return _booking.Payment.PayUrl;
-        return $"BUSBOOKING|MOMO|{_booking.OrderCode}|{(long)_booking.TotalAmount}";
+        return $"VIETQR|{_booking.OrderCode}|{(long)_booking.TotalAmount}";
     }
 
     private async Task TryLoadRemoteQrImageAsync()
     {
+        string qrUrl = GetQrPayload();
+        if (!IsHttpUrl(qrUrl))
+            return;
 
+        byte[]? bytes = await ApiClient.DownloadBytesAsync(qrUrl);
+        if (IsDisposed)
+            return;
+
+        if (bytes != null && bytes.Length > 0)
+        {
+            try
+            {
+                using var ms = new MemoryStream(bytes);
+                using var img = Image.FromStream(ms);
+                var loaded = new Bitmap(img);
+                var old = _picQr.Image;
+                _picQr.Image = loaded;
+                old?.Dispose();
+                if (!_isPaid)
+                {
+                    _lblHint.Text = "Quét mã VietQR bằng ứng dụng Ngân hàng (tự động xác nhận) hoặc nhấn nút bên dưới.";
+                }
+                return;
+            }
+            catch
+            {
+                // Ảnh tải về không hợp lệ -> fallback về QRCoder
+            }
+        }
+
+        var fallbackOld = _picQr.Image;
+        _picQr.Image = GenerateQrBitmap(qrUrl);
+        fallbackOld?.Dispose();
+        if (!_isPaid)
+        {
+            _lblHint.Text = "Không tải được ảnh VietQR, hiển thị mã QR dự phòng.";
+        }
     }
 
     private void OnRealtimePaymentConfirmed(PaymentConfirmedEventDto evt)
@@ -279,7 +340,7 @@ public class frmPaymentQR : Form
         await UiHelper.RunButtonActionAsync(_btnSimulatePaid, "Đang xử lý...", async () =>
         {
             var res = await ApiClient.PostAsync<PaymentStatusResponseData>(
-                $"api/payments/momo/simulate/{_booking.OrderId}");
+                $"api/payments/simulate/{_booking.OrderId}");
 
             if (!res.Success || res.Data == null)
             {
@@ -319,7 +380,7 @@ public class frmPaymentQR : Form
     {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(
-            string.IsNullOrWhiteSpace(payload) ? "BusBooking-MoMo" : payload,
+            string.IsNullOrWhiteSpace(payload) ? "BusBooking-VietQR" : payload,
             QRCodeGenerator.ECCLevel.Q);
         using var pngQr = new PngByteQRCode(data);
         byte[] bytes = pngQr.GetGraphic(10);

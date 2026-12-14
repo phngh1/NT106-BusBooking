@@ -1,4 +1,5 @@
-using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using BusBooking.Server.Data;
 using BusBooking.Server.Extensions;
 using BusBooking.Server.Services;
@@ -16,83 +17,92 @@ namespace BusBooking.Server.Controllers;
 public class PaymentsController : ControllerBase
 {
     private readonly BusBookingDbContext _db;
-    private readonly IMomoService _momoService;
     private readonly IPaymentConfirmationService _confirmationService;
+    private readonly IConfiguration _configuration;
+    private readonly ILogger<PaymentsController> _logger;
 
     public PaymentsController(
         BusBookingDbContext db,
-        IMomoService momoService,
-        IPaymentConfirmationService confirmationService)
+        IPaymentConfirmationService confirmationService,
+        IConfiguration configuration,
+        ILogger<PaymentsController> logger)
     {
         _db = db;
-        _momoService = momoService;
         _confirmationService = confirmationService;
+        _configuration = configuration;
+        _logger = logger;
     }
 
-    // 15. POST /api/payments/momo/ipn
-    [HttpPost("momo/ipn")]
+    // POST /api/payments/sepay/webhook: Webhook tự động đối soát chuyển khoản VietQR từ SePay
+    [HttpPost("sepay/webhook")]
     [AllowAnonymous]
-    public async Task<IActionResult> MomoIpn([FromBody] MomoIpnRequest request, CancellationToken ct)
+    public async Task<IActionResult> SePayWebhook([FromBody] SePayWebhookRequest? request, CancellationToken ct)
     {
-        var (outcome, message) = await _confirmationService.ProcessMomoIpnAsync(request, ct);
-
-        return outcome switch
+        string? configuredApiKey = _configuration["SePay:ApiKey"]?.Trim();
+        if (!string.IsNullOrWhiteSpace(configuredApiKey))
         {
-            IpnProcessOutcome.Success => NoContent(),
-            IpnProcessOutcome.OrderNotFound => NotFound(ApiResponse.Fail(message)),
-            _ => BadRequest(ApiResponse.Fail(message))
-        };
+            string authHeader = Request.Headers.Authorization.ToString().Trim();
+            const string prefix = "Apikey ";
+            if (!authHeader.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogWarning("SePay webhook bị từ chối: thiếu header Authorization Apikey.");
+                return Unauthorized(ApiResponse.Fail("Thiếu hoặc sai định dạng API Key"));
+            }
+
+            string providedKey = authHeader[prefix.Length..].Trim();
+            byte[] expectedBytes = Encoding.UTF8.GetBytes(configuredApiKey);
+            byte[] actualBytes = Encoding.UTF8.GetBytes(providedKey);
+            if (expectedBytes.Length != actualBytes.Length ||
+                !CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes))
+            {
+                _logger.LogWarning("SePay webhook bị từ chối: API Key không khớp.");
+                return Unauthorized(ApiResponse.Fail("API Key không hợp lệ"));
+            }
+        }
+
+        if (request == null || !string.Equals(request.TransferType, "in", StringComparison.OrdinalIgnoreCase))
+        {
+            return Ok(new { success = true });
+        }
+
+        string content = request.Content?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(content) || request.TransferAmount <= 0)
+        {
+            return Ok(new { success = true });
+        }
+
+        var pendingOrders = await _db.Orders
+            .AsNoTracking()
+            .Where(o => o.Status == TicketStatuses.PendingPayment)
+            .OrderByDescending(o => o.Id)
+            .Select(o => new { o.Id, o.OrderCode, o.TotalAmount })
+            .ToListAsync(ct);
+
+        var matchedOrder = pendingOrders
+            .Where(o => !string.IsNullOrWhiteSpace(o.OrderCode) &&
+                        content.Contains(o.OrderCode, StringComparison.OrdinalIgnoreCase) &&
+                        request.TransferAmount >= o.TotalAmount)
+            .OrderByDescending(o => o.OrderCode.Length)
+            .FirstOrDefault();
+
+        if (matchedOrder == null)
+        {
+            _logger.LogInformation("SePay webhook bỏ qua giao dịch Id={TransId}, Amount={Amount}: không khớp đơn chờ thanh toán nào.", request.Id, request.TransferAmount);
+            return Ok(new { success = true });
+        }
+
+        long transId = request.Id > 0 ? request.Id : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var (success, _, message) = await _confirmationService.ConfirmVietQrPaymentAsync(matchedOrder.Id, transId, ct);
+        _logger.LogInformation("SePay webhook xử lý đơn {OrderCode}: Success={Success}, Message={Message}", matchedOrder.OrderCode, success, message);
+
+        return Ok(new { success = true });
     }
 
-    // Trang redirect sau khi khách bấm "Mở liên kết MoMo" và thanh toán trên trình duyệt.
-    // Xác thực chữ ký từ query string (idempotent với IPN) để cập nhật đơn ngay cả khi test local chưa có webhook public.
-    [HttpGet("momo/return")]
-    [AllowAnonymous]
-    public async Task<IActionResult> MomoReturn([FromQuery] MomoIpnRequest request, CancellationToken ct)
+    // POST /api/payments/simulate/{orderId}: Giả lập xác nhận thanh toán thành công (dùng khi test/demo)
+    [HttpPost("simulate/{orderId:int}")]
+    [Authorize(Roles = $"{UserRoles.Customer},{UserRoles.Staff},{UserRoles.Admin}")]
+    public async Task<IActionResult> SimulatePaymentSuccess(int orderId, CancellationToken ct)
     {
-        var (outcome, message) = await _confirmationService.ProcessMomoIpnAsync(request, ct);
-        bool paidSuccess = outcome == IpnProcessOutcome.Success && request.ResultCode == 0;
-
-        string title = paidSuccess ? "Thanh toán MoMo thành công" : "Thanh toán MoMo chưa hoàn tất";
-        string color = paidSuccess ? "#15803d" : "#b91c1c";
-        string safeOrderId = WebUtility.HtmlEncode(request.OrderId ?? string.Empty);
-        string safeMessage = WebUtility.HtmlEncode(
-            paidSuccess ? "Đơn đặt vé của bạn đã được xác nhận." : (string.IsNullOrWhiteSpace(request.Message) ? message : request.Message));
-
-        string html = $"""
-            <!DOCTYPE html>
-            <html lang="vi">
-            <head>
-              <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width, initial-scale=1" />
-              <title>{title}</title>
-            </head>
-            <body style="margin:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
-              <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:32px;max-width:460px;width:90%;text-align:center;box-shadow:0 8px 24px rgba(15,23,42,0.08);">
-                <h2 style="margin:0 0 12px;color:{color};">{title}</h2>
-                <p style="margin:0 0 8px;color:#334155;font-size:15px;">Mã đơn: <b>{safeOrderId}</b></p>
-                <p style="margin:0 0 20px;color:#475569;font-size:14px;">{safeMessage}</p>
-                <p style="margin:0;color:#64748b;font-size:13px;">Bạn có thể đóng tab trình duyệt này và quay lại ứng dụng <b>BusBooking</b>.</p>
-              </div>
-            </body>
-            </html>
-            """;
-
-        return Content(html, "text/html; charset=utf-8");
-    }
-
-    // Endpoint hỗ trợ giả lập thanh toán MoMo thành công để test local khi chưa có public IP cho Webhook (Chỉ mở trong môi trường Development)
-    // POST /api/payments/momo/simulate/{orderId}: giả lập MoMo thanh toán thành công cho cả đơn hàng.
-    [HttpPost("momo/simulate/{orderId:int}")]
-    [Authorize(Roles = UserRoles.Customer)]
-    public async Task<IActionResult> SimulateMomoPaymentSuccess(
-        int orderId,
-        [FromServices] IWebHostEnvironment env,
-        CancellationToken ct)
-    {
-        if (!env.IsDevelopment())
-            return NotFound(ApiResponse.Fail("Chức năng giả lập chỉ hỗ trợ trong môi trường kiểm thử (Development)"));
-
         if (!User.TryGetUserId(out int userId))
             return Unauthorized(ApiResponse.Fail("Token thiếu hoặc không hợp lệ"));
 
@@ -100,41 +110,30 @@ public class PaymentsController : ControllerBase
         if (order == null)
             return NotFound(ApiResponse.Fail("Không tìm thấy đơn hàng"));
 
-        if (order.CustomerId != userId)
+        bool isCounterStaff = User.IsInRole(UserRoles.Staff) || User.IsInRole(UserRoles.Admin);
+        if (!isCounterStaff && order.CustomerId != userId)
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Đơn hàng không thuộc về người dùng hiện tại"));
 
         if (order.Status == TicketStatuses.Cancelled)
             return Conflict(ApiResponse.Fail("Đơn hàng đã bị hủy, không thể thanh toán"));
 
-        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var ipn = new MomoIpnRequest
-        {
-            PartnerCode = _momoService.PartnerCode,
-            OrderId = order.OrderCode,
-            RequestId = $"SIM{nowMs}",
-            Amount = (long)order.TotalAmount,
-            OrderInfo = $"Thanh toan don {order.OrderCode}",
-            OrderType = "momo_wallet",
-            TransId = nowMs,
-            ResultCode = 0,
-            Message = "Successful.",
-            PayType = "qr",
-            ResponseTime = nowMs,
-            ExtraData = string.Empty
-        };
-        ipn.Signature = _momoService.ComputeIpnSignature(ipn);
-
-        var (outcome, message) = await _confirmationService.ProcessMomoIpnAsync(ipn, ct);
-        if (outcome != IpnProcessOutcome.Success)
+        long transId = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var (success, data, message) = await _confirmationService.ConfirmVietQrPaymentAsync(orderId, transId, ct);
+        if (!success || data == null)
             return BadRequest(ApiResponse.Fail(message));
 
-        var updated = await _db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId, ct);
-        return Ok(ApiResponse<PaymentStatusResponseData>.Ok(new PaymentStatusResponseData
-        {
-            OrderId = updated.Id,
-            OrderCode = updated.OrderCode,
-            Status = updated.Status,
-            PaidAt = updated.PaidAt
-        }, "Giả lập thanh toán MoMo thành công"));
+        return Ok(ApiResponse<PaymentStatusResponseData>.Ok(data, "Giả lập thanh toán VietQR thành công"));
+    }
+
+    // POST /api/payments/cash/confirm/{orderId}: Nhân viên / Admin xác nhận đã thu tiền mặt tại quầy cho đơn đang chờ thanh toán
+    [HttpPost("cash/confirm/{orderId:int}")]
+    [Authorize(Roles = $"{UserRoles.Staff},{UserRoles.Admin}")]
+    public async Task<IActionResult> ConfirmCashPayment(int orderId, CancellationToken ct)
+    {
+        var (success, data, message) = await _confirmationService.ConfirmCashPaymentAsync(orderId, ct);
+        if (!success || data == null)
+            return BadRequest(ApiResponse.Fail(message));
+
+        return Ok(ApiResponse<PaymentStatusResponseData>.Ok(data, message));
     }
 }
