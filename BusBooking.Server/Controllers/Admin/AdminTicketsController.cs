@@ -192,7 +192,9 @@ public class AdminTicketsController : ControllerBase
 
     // POST /api/admin/tickets/{ticketId}/cancel (Hủy một vé, trả ghế về trạng thái trống)
     // Bắt buộc nhập lý do; lưu lại ai hủy và lúc nào để tra cứu khi có khiếu nại.
+    // Chỉ Admin và Support được phép hủy vé (Staff chỉ bán vé tại quầy).
     [HttpPost("{ticketId:int}/cancel")]
+    [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support}")]
     public async Task<IActionResult> CancelTicket(int ticketId, [FromBody] CancelTicketRequest? request, CancellationToken ct)
     {
         string reason = request?.Reason?.Trim() ?? string.Empty;
@@ -211,72 +213,93 @@ public class AdminTicketsController : ControllerBase
             .FirstOrDefaultAsync(ct);
         string staffName = staff == null ? $"#{staffUserId}" : $"{staff.FullName} ({staff.Role})";
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        var ticket = await _db.Tickets
-            .Include(tk => tk.Trip).ThenInclude(tr => tr.Route)
-            .Include(tk => tk.Seat)
-            .FirstOrDefaultAsync(tk => tk.Id == ticketId, ct);
-
-        if (ticket == null)
-            return NotFound(ApiResponse.Fail("Không tìm thấy vé"));
-
-        if (ticket.Status == TicketStatuses.Cancelled)
-            return Conflict(ApiResponse.Fail($"Vé {ticket.TicketCode} đã bị hủy trước đó"));
-
-        if (ticket.Trip.Status != TripStatuses.Upcoming)
-            return Conflict(ApiResponse.Fail($"Chuyến {ticket.Trip.TripCode} đang ở trạng thái \"{ticket.Trip.Status}\", không thể hủy vé"));
-
-        if (ticket.Trip.DepartureTime <= DateTime.Now.AddHours(12))
-            return BadRequest(ApiResponse.Fail("Chỉ được hủy vé trước giờ khởi hành ít nhất 12 tiếng"));
-
-        ticket.Status = TicketStatuses.Cancelled;
-        ticket.CancelledAt = DateTime.Now;
-        ticket.CancelledByUserId = staffUserId;
-        ticket.CancelledByName = staffName;
-        ticket.CancelReason = reason;
-
-        // Trả ghế nếu không còn vé hiệu lực nào khác đang giữ ghế này.
-        bool seatStillUsed = await _db.Tickets.AnyAsync(
-            tk => tk.SeatId == ticket.SeatId && tk.Id != ticket.Id && tk.Status != TicketStatuses.Cancelled, ct);
-        if (!seatStillUsed)
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var (errorResult, ticketTripId, ticketCode, seatCode) = await strategy.ExecuteAsync<(IActionResult? ErrorResult, int TripId, string TicketCode, string SeatCode)>(async () =>
         {
-            ticket.Seat.Status = SeatStatuses.Available;
-            ticket.Seat.LockedUntil = null;
-            ticket.Seat.HeldByUserId = null;
-        }
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        // Nếu mọi vé trong đơn đều đã hủy thì hủy luôn đơn, để thanh toán đến muộn
-        // không thể "hồi sinh" đơn này.
-        if (ticket.OrderId.HasValue)
-        {
-            var order = await _db.Orders
-                .Include(o => o.Tickets)
-                .FirstOrDefaultAsync(o => o.Id == ticket.OrderId.Value, ct);
-            if (order != null && order.Tickets.All(t => t.Status == TicketStatuses.Cancelled))
-                order.Status = TicketStatuses.Cancelled;
-        }
+            var ticket = await _db.Tickets
+                .Include(tk => tk.Trip).ThenInclude(tr => tr.Route)
+                .Include(tk => tk.Seat)
+                .FirstOrDefaultAsync(tk => tk.Id == ticketId, ct);
 
-        if (ticket.CustomerId.HasValue)
-        {
-            _db.Notifications.Add(new Notification
+            if (ticket == null)
             {
-                UserId = ticket.CustomerId.Value,
-                Type = NotificationTypes.TicketCancelled,
-                Title = "Vé của bạn đã bị hủy",
-                Content = $"Vé {ticket.TicketCode} (ghế {ticket.Seat.SeatCode}) chuyến {ticket.Trip.TripCode} " +
-                          $"({ticket.Trip.Route.Origin} - {ticket.Trip.Route.Destination}) khởi hành lúc " +
-                          $"{ticket.Trip.DepartureTime:dd/MM/yyyy HH:mm} đã bị hủy bởi nhà xe. Lý do: {reason}",
-                IsRead = false,
-                CreatedAt = DateTime.Now
-            });
-        }
+                await transaction.RollbackAsync(ct);
+                return (NotFound(ApiResponse.Fail("Không tìm thấy vé")), 0, string.Empty, string.Empty);
+            }
 
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        await _seatBroadcaster.SeatsChangedAsync(ticket.TripId);
+            if (ticket.Status == TicketStatuses.Cancelled)
+            {
+                await transaction.RollbackAsync(ct);
+                return (Conflict(ApiResponse.Fail($"Vé {ticket.TicketCode} đã bị hủy trước đó")), 0, string.Empty, string.Empty);
+            }
 
-        return Ok(ApiResponse.Ok(null, $"Đã hủy vé {ticket.TicketCode} và trả ghế {ticket.Seat.SeatCode}"));
+            if (ticket.Trip.Status != TripStatuses.Upcoming)
+            {
+                await transaction.RollbackAsync(ct);
+                return (Conflict(ApiResponse.Fail($"Chuyến {ticket.Trip.TripCode} đang ở trạng thái \"{ticket.Trip.Status}\", không thể hủy vé")), 0, string.Empty, string.Empty);
+            }
+
+            if (ticket.Trip.DepartureTime <= DateTime.Now.AddHours(12))
+            {
+                await transaction.RollbackAsync(ct);
+                return (BadRequest(ApiResponse.Fail("Chỉ được hủy vé trước giờ khởi hành ít nhất 12 tiếng")), 0, string.Empty, string.Empty);
+            }
+
+            ticket.Status = TicketStatuses.Cancelled;
+            ticket.CancelledAt = DateTime.Now;
+            ticket.CancelledByUserId = staffUserId;
+            ticket.CancelledByName = staffName;
+            ticket.CancelReason = reason;
+
+            // Trả ghế nếu không còn vé hiệu lực nào khác đang giữ ghế này.
+            bool seatStillUsed = await _db.Tickets.AnyAsync(
+                tk => tk.SeatId == ticket.SeatId && tk.Id != ticket.Id && tk.Status != TicketStatuses.Cancelled, ct);
+            if (!seatStillUsed)
+            {
+                ticket.Seat.Status = SeatStatuses.Available;
+                ticket.Seat.LockedUntil = null;
+                ticket.Seat.HeldByUserId = null;
+            }
+
+            // Nếu mọi vé trong đơn đều đã hủy thì hủy luôn đơn, để thanh toán đến muộn
+            // không thể "hồi sinh" đơn này.
+            if (ticket.OrderId.HasValue)
+            {
+                var order = await _db.Orders
+                    .Include(o => o.Tickets)
+                    .FirstOrDefaultAsync(o => o.Id == ticket.OrderId.Value, ct);
+                if (order != null && order.Tickets.All(t => t.Status == TicketStatuses.Cancelled))
+                    order.Status = TicketStatuses.Cancelled;
+            }
+
+            if (ticket.CustomerId.HasValue)
+            {
+                _db.Notifications.Add(new Notification
+                {
+                    UserId = ticket.CustomerId.Value,
+                    Type = NotificationTypes.TicketCancelled,
+                    Title = "Vé của bạn đã bị hủy",
+                    Content = $"Vé {ticket.TicketCode} (ghế {ticket.Seat.SeatCode}) chuyến {ticket.Trip.TripCode} " +
+                              $"({ticket.Trip.Route.Origin} - {ticket.Trip.Route.Destination}) khởi hành lúc " +
+                              $"{ticket.Trip.DepartureTime:dd/MM/yyyy HH:mm} đã bị hủy bởi nhà xe. Lý do: {reason}",
+                    IsRead = false,
+                    CreatedAt = DateTime.Now
+                });
+            }
+
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return (null, ticket.TripId, ticket.TicketCode, ticket.Seat.SeatCode);
+        });
+
+        if (errorResult != null)
+            return errorResult;
+
+        await _seatBroadcaster.SeatsChangedAsync(ticketTripId);
+
+        return Ok(ApiResponse.Ok(null, $"Đã hủy vé {ticketCode} và trả ghế {seatCode}"));
     }
 
     // 45. POST /api/admin/tickets (Đặt vé trực tiếp tại quầy)
@@ -347,18 +370,6 @@ public class AdminTicketsController : ControllerBase
         await _seatLockService.ReleaseExpiredLocksAsync(request.TripId, ct);
 
         var now = DateTime.Now;
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        var freshTrip = await _db.Trips
-            .AsNoTracking()
-            .Where(tr => tr.Id == request.TripId)
-            .Select(tr => new { tr.Status, tr.DepartureTime })
-            .FirstOrDefaultAsync(ct);
-        if (freshTrip == null || freshTrip.Status != TripStatuses.Upcoming || freshTrip.DepartureTime <= DateTime.Now)
-        {
-            await transaction.RollbackAsync(ct);
-            return Conflict(ApiResponse.Fail("Chuyến xe hiện không còn mở đặt vé"));
-        }
 
         // Truyền mã nhân viên để bán được chính những ghế mình đang giữ.
         int? staffUserId = User.TryGetUserId(out int staffId) ? staffId : null;
@@ -369,66 +380,87 @@ public class AdminTicketsController : ControllerBase
         DateTime? lockUntil = isQrPayment ? now.AddMinutes(10) : null;
         string targetOrderStatus = isQrPayment ? TicketStatuses.PendingPayment : TicketStatuses.Paid;
         DateTime? paidAt = isQrPayment ? null : now;
-
-        // Chiếm TẤT CẢ ghế trong cùng transaction: 1 ghế không còn trống là rollback toàn bộ.
-        foreach (int seatId in seatIds)
-        {
-            bool acquired = await _seatLockService.TryAcquireSeatAsync(
-                request.TripId, seatId, targetSeatStatus, lockedUntil: lockUntil, now, holderUserId: staffUserId, ct);
-
-            if (!acquired)
-            {
-                await transaction.RollbackAsync(ct);
-                return Conflict(ApiResponse.Fail($"Ghế {seatCodes[seatId]} không còn trống"));
-            }
-        }
-
         decimal pricePerSeat = trip.Price + trip.Surcharge;
         string passengerName = request.PassengerName.Trim();
         string passengerPhone = request.PassengerPhone.Trim();
 
-        // Bán tại quầy: thu tiền mặt -> Đã thanh toán ngay; chọn VietQR -> Chờ thanh toán 10 phút và sinh mã QR.
-        var order = new Order
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var (errorResult, order) = await strategy.ExecuteAsync<(IActionResult? ErrorResult, Order? CreatedOrder)>(async () =>
         {
-            OrderCode = BookingCodeHelper.NewOrderCode(now),
-            TripId = trip.Id,
-            CustomerId = linkedCustomerId,
-            ContactName = passengerName,
-            ContactPhone = passengerPhone,
-            ContactEmail = normalizedEmail,
-            TotalAmount = pricePerSeat * seatIds.Count,
-            Channel = BookingChannels.Direct,
-            Status = targetOrderStatus,
-            PaymentMethod = chosenMethod,
-            PaidAt = paidAt,
-            CreatedAt = now
-        };
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        foreach (int seatId in seatIds)
-        {
-            order.Tickets.Add(new Ticket
+            var freshTrip = await _db.Trips
+                .AsNoTracking()
+                .Where(tr => tr.Id == request.TripId)
+                .Select(tr => new { tr.Status, tr.DepartureTime })
+                .FirstOrDefaultAsync(ct);
+            if (freshTrip == null || freshTrip.Status != TripStatuses.Upcoming || freshTrip.DepartureTime <= DateTime.Now)
             {
-                TicketCode = BookingCodeHelper.NewTicketCode(now),
+                await transaction.RollbackAsync(ct);
+                return (Conflict(ApiResponse.Fail("Chuyến xe hiện không còn mở đặt vé")), null);
+            }
+
+            // Chiếm TẤT CẢ ghế trong cùng transaction: 1 ghế không còn trống là rollback toàn bộ.
+            foreach (int seatId in seatIds)
+            {
+                bool acquired = await _seatLockService.TryAcquireSeatAsync(
+                    request.TripId, seatId, targetSeatStatus, lockedUntil: lockUntil, now, holderUserId: staffUserId, ct);
+
+                if (!acquired)
+                {
+                    await transaction.RollbackAsync(ct);
+                    return (Conflict(ApiResponse.Fail($"Ghế {seatCodes[seatId]} không còn trống")), null);
+                }
+            }
+
+            // Bán tại quầy: thu tiền mặt -> Đã thanh toán ngay; chọn VietQR -> Chờ thanh toán 10 phút và sinh mã QR.
+            var newOrder = new Order
+            {
+                OrderCode = BookingCodeHelper.NewOrderCode(now),
                 TripId = trip.Id,
-                SeatId = seatId,
                 CustomerId = linkedCustomerId,
-                PassengerName = passengerName,
-                PassengerPhone = passengerPhone,
-                PassengerEmail = normalizedEmail,
-                PickupPointId = request.PickupPointId,
-                DropoffPointId = request.DropoffPointId,
-                TotalAmount = pricePerSeat,
+                ContactName = passengerName,
+                ContactPhone = passengerPhone,
+                ContactEmail = normalizedEmail,
+                TotalAmount = pricePerSeat * seatIds.Count,
                 Channel = BookingChannels.Direct,
                 Status = targetOrderStatus,
                 PaymentMethod = chosenMethod,
                 PaidAt = paidAt,
                 CreatedAt = now
-            });
-        }
+            };
 
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            foreach (int seatId in seatIds)
+            {
+                newOrder.Tickets.Add(new Ticket
+                {
+                    TicketCode = BookingCodeHelper.NewTicketCode(now),
+                    TripId = trip.Id,
+                    SeatId = seatId,
+                    CustomerId = linkedCustomerId,
+                    PassengerName = passengerName,
+                    PassengerPhone = passengerPhone,
+                    PassengerEmail = normalizedEmail,
+                    PickupPointId = request.PickupPointId,
+                    DropoffPointId = request.DropoffPointId,
+                    TotalAmount = pricePerSeat,
+                    Channel = BookingChannels.Direct,
+                    Status = targetOrderStatus,
+                    PaymentMethod = chosenMethod,
+                    PaidAt = paidAt,
+                    CreatedAt = now
+                });
+            }
+
+            _db.Orders.Add(newOrder);
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return (null, newOrder);
+        });
+
+        if (errorResult != null || order == null)
+            return errorResult!;
+
         await _seatBroadcaster.SeatsChangedAsync(trip.Id);
 
         PaymentInfoDto? paymentInfo = isQrPayment

@@ -93,29 +93,34 @@ public class AdminRoutesController : ControllerBase
 
         string routeCode = await GenerateNextRouteCodeAsync(ct);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        var route = new Route
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var route = await strategy.ExecuteAsync(async () =>
         {
-            RouteCode = routeCode,
-            Origin = origin,
-            Destination = destination,
-            DistanceKm = request.DistanceKm,
-            DurationMinutes = request.DurationMinutes,
-            Status = RouteStatuses.Active,
-            CreatedAt = DateTime.Now
-        };
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        _db.Routes.Add(route);
-        await _db.SaveChangesAsync(ct);
+            var newRoute = new Route
+            {
+                RouteCode = routeCode,
+                Origin = origin,
+                Destination = destination,
+                DistanceKm = request.DistanceKm,
+                DurationMinutes = request.DurationMinutes,
+                Status = RouteStatuses.Active,
+                CreatedAt = DateTime.Now
+            };
 
-        var points = new List<RoutePoint>();
-        AddPoints(points, route.Id, RoutePointTypes.Pickup, request.PickupPoints);
-        AddPoints(points, route.Id, RoutePointTypes.Dropoff, request.DropoffPoints);
+            _db.Routes.Add(newRoute);
+            await _db.SaveChangesAsync(ct);
 
-        _db.RoutePoints.AddRange(points);
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            var points = new List<RoutePoint>();
+            AddPoints(points, newRoute.Id, RoutePointTypes.Pickup, request.PickupPoints);
+            AddPoints(points, newRoute.Id, RoutePointTypes.Dropoff, request.DropoffPoints);
+
+            _db.RoutePoints.AddRange(points);
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return newRoute;
+        });
 
         var data = new CreateRouteResponseData
         {
@@ -203,45 +208,53 @@ public class AdminRoutesController : ControllerBase
         SyncRoutePoints(route, RoutePointTypes.Pickup, request.PickupPoints, toAdd, toDelete);
         SyncRoutePoints(route, RoutePointTypes.Dropoff, request.DropoffPoints, toAdd, toDelete);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        if (toDelete.Count > 0)
-        {
-            var deleteIds = toDelete.Select(p => p.Id).ToList();
-            bool hasTicketReferences = await _db.Tickets.AnyAsync(
-                t => deleteIds.Contains(t.PickupPointId) || deleteIds.Contains(t.DropoffPointId), ct);
-
-            if (hasTicketReferences)
-            {
-                await transaction.RollbackAsync(ct);
-                return Conflict(ApiResponse.Fail("Không thể xóa điểm đón/trả đã được sử dụng trong vé đặt"));
-            }
-
-            _db.RoutePoints.RemoveRange(toDelete);
-        }
-
-        if (toAdd.Count > 0)
-        {
-            _db.RoutePoints.AddRange(toAdd);
-        }
-
         route.Origin = origin;
         route.Destination = destination;
         route.DistanceKm = request.DistanceKm;
         route.DurationMinutes = request.DurationMinutes;
         route.Status = status;
 
-        try
+        var strategy = _db.Database.CreateExecutionStrategy();
+        IActionResult? updateError = await strategy.ExecuteAsync<IActionResult?>(async () =>
         {
-            await _db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            await transaction.RollbackAsync(ct);
-            return Conflict(ApiResponse.Fail("Không thể xóa điểm đón/trả đang được sử dụng hoặc dữ liệu tuyến bị trùng"));
-        }
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        await transaction.CommitAsync(ct);
+            if (toDelete.Count > 0)
+            {
+                var deleteIds = toDelete.Select(p => p.Id).ToList();
+                bool hasTicketReferences = await _db.Tickets.AnyAsync(
+                    t => deleteIds.Contains(t.PickupPointId) || deleteIds.Contains(t.DropoffPointId), ct);
+
+                if (hasTicketReferences)
+                {
+                    await transaction.RollbackAsync(ct);
+                    return Conflict(ApiResponse.Fail("Không thể xóa điểm đón/trả đã được sử dụng trong vé đặt"));
+                }
+
+                _db.RoutePoints.RemoveRange(toDelete);
+            }
+
+            if (toAdd.Count > 0)
+            {
+                _db.RoutePoints.AddRange(toAdd);
+            }
+
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                await transaction.RollbackAsync(ct);
+                return Conflict(ApiResponse.Fail("Không thể xóa điểm đón/trả đang được sử dụng hoặc dữ liệu tuyến bị trùng"));
+            }
+
+            await transaction.CommitAsync(ct);
+            return null;
+        });
+
+        if (updateError != null)
+            return updateError;
 
         return Ok(ApiResponse<object>.Ok(new { routeId = route.Id }, "Cập nhật tuyến thành công"));
     }

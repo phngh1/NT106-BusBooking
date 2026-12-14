@@ -220,30 +220,35 @@ public class AdminTripsController : ControllerBase
 
         string tripCode = await GenerateNextTripCodeAsync(ct);
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        var trip = new Trip
+        var strategy = _db.Database.CreateExecutionStrategy();
+        var trip = await strategy.ExecuteAsync(async () =>
         {
-            TripCode = tripCode,
-            RouteId = route.Id,
-            VehicleId = vehicle.Id,
-            DriverId = request.DriverId,
-            AssistantId = request.AssistantId,
-            DepartureTime = request.DepartureTime,
-            EstimatedArrival = estimatedArrival,
-            Price = request.Price,
-            Surcharge = request.Surcharge,
-            Status = TripStatuses.Upcoming,
-            CreatedAt = DateTime.Now
-        };
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-        _db.Trips.Add(trip);
-        await _db.SaveChangesAsync(ct);
+            var newTrip = new Trip
+            {
+                TripCode = tripCode,
+                RouteId = route.Id,
+                VehicleId = vehicle.Id,
+                DriverId = request.DriverId,
+                AssistantId = request.AssistantId,
+                DepartureTime = request.DepartureTime,
+                EstimatedArrival = estimatedArrival,
+                Price = request.Price,
+                Surcharge = request.Surcharge,
+                Status = TripStatuses.Upcoming,
+                CreatedAt = DateTime.Now
+            };
 
-        var seats = DbSeeder.GenerateSeatsForTrip(trip.Id, vehicle.VehicleType.SeatCount);
-        _db.TripSeats.AddRange(seats);
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            _db.Trips.Add(newTrip);
+            await _db.SaveChangesAsync(ct);
+
+            var seats = DbSeeder.GenerateSeatsForTrip(newTrip.Id, vehicle.VehicleType.SeatCount);
+            _db.TripSeats.AddRange(seats);
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return newTrip;
+        });
 
         var data = new CreateTripResponseData
         {
@@ -376,123 +381,132 @@ public class AdminTripsController : ControllerBase
         trip.Surcharge = request.Surcharge;
         trip.Status = targetStatus;
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-        if (routeChanged)
-        {
-            bool hasTicketsOnRoute = await _db.Tickets.AnyAsync(tk => tk.TripId == trip.Id, ct);
-            if (hasTicketsOnRoute)
-            {
-                await transaction.RollbackAsync(ct);
-                return Conflict(ApiResponse.Fail("Không thể thay đổi tuyến khi chuyến đã phát sinh vé"));
-            }
-        }
-
-        if (vehicleChanged)
-        {
-            // Kiểm tra lại trong transaction để không xóa ghế khi vừa phát sinh vé hoặc đang có khách giữ ghế.
-            bool hasTicketsOrHolds = await _db.Tickets.AnyAsync(tk => tk.TripId == trip.Id, ct)
-                                     || await _db.TripSeats.AnyAsync(s => s.TripId == trip.Id && s.Status != SeatStatuses.Available, ct);
-            if (hasTicketsOrHolds)
-            {
-                await transaction.RollbackAsync(ct);
-                return Conflict(ApiResponse.Fail("Không thể thay đổi xe khi chuyến đã có vé hoặc đang có khách giữ ghế"));
-            }
-
-            var oldSeats = await _db.TripSeats.Where(s => s.TripId == trip.Id).ToListAsync(ct);
-            _db.TripSeats.RemoveRange(oldSeats);
-            _db.TripSeats.AddRange(DbSeeder.GenerateSeatsForTrip(trip.Id, vehicle.VehicleType.SeatCount));
-        }
-
         List<Notification> pendingNotifications = new();
 
-        if (oldStatus != TripStatuses.Cancelled && targetStatus == TripStatuses.Cancelled)
+        var strategy = _db.Database.CreateExecutionStrategy();
+        IActionResult? updateError = await strategy.ExecuteAsync<IActionResult?>(async () =>
         {
-            var activeTickets = await _db.Tickets
-                .Where(tk => tk.TripId == trip.Id && tk.Status != TicketStatuses.Cancelled)
-                .ToListAsync(ct);
+            pendingNotifications.Clear();
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-            int? cancelledById = User.TryGetUserId(out int uid) ? uid : null;
-            string? cancelledByName = cancelledById == null
-                ? null
-                : await _db.Users.AsNoTracking()
-                    .Where(u => u.Id == cancelledById.Value)
-                    .Select(u => u.FullName + " (" + u.Role + ")")
-                    .FirstOrDefaultAsync(ct);
-            var cancelledAt = DateTime.Now;
-
-            foreach (var tk in activeTickets)
+            if (routeChanged)
             {
-                tk.Status = TicketStatuses.Cancelled;
-                tk.CancelledAt = cancelledAt;
-                tk.CancelledByUserId = cancelledById;
-                tk.CancelledByName = cancelledByName;
-                tk.CancelReason = $"Chuyến xe {trip.TripCode} bị hủy";
-            }
-
-            // Hủy luôn các đơn hàng của chuyến (một đơn chỉ thuộc một chuyến), để thanh toán VietQR
-            // đến muộn không thể "hồi sinh" vé của chuyến đã hủy.
-            var tripOrders = await _db.Orders
-                .Where(o => o.TripId == trip.Id && o.Status != TicketStatuses.Cancelled)
-                .ToListAsync(ct);
-            foreach (var order in tripOrders)
-            {
-                order.Status = TicketStatuses.Cancelled;
-            }
-
-            var seats = await _db.TripSeats.Where(s => s.TripId == trip.Id).ToListAsync(ct);
-            foreach (var s in seats)
-            {
-                s.Status = SeatStatuses.Available;
-                s.LockedUntil = null;
-                s.HeldByUserId = null;
-            }
-
-            var customerIds = activeTickets
-                .Where(tk => tk.CustomerId.HasValue)
-                .Select(tk => tk.CustomerId!.Value)
-                .Distinct();
-
-            var now = DateTime.Now;
-            foreach (int customerId in customerIds)
-            {
-                pendingNotifications.Add(new Notification
+                bool hasTicketsOnRoute = await _db.Tickets.AnyAsync(tk => tk.TripId == trip.Id, ct);
+                if (hasTicketsOnRoute)
                 {
-                    UserId = customerId,
-                    Type = NotificationTypes.TripCancelled,
-                    Title = "Chuyến xe đã bị hủy",
-                    Content = $"Chuyến xe {trip.TripCode} ({route.Origin} - {route.Destination}) khởi hành lúc {trip.DepartureTime:dd/MM/yyyy HH:mm} đã bị hủy.",
-                    IsRead = false,
-                    CreatedAt = now
-                });
+                    await transaction.RollbackAsync(ct);
+                    return Conflict(ApiResponse.Fail("Không thể thay đổi tuyến khi chuyến đã phát sinh vé"));
+                }
             }
-        }
-        else if (!isCancelledTarget && oldDeparture != trip.DepartureTime)
-        {
-            var customerIds = await _db.Tickets
-                .AsNoTracking()
-                .Where(tk => tk.TripId == trip.Id && tk.Status != TicketStatuses.Cancelled && tk.CustomerId.HasValue)
-                .Select(tk => tk.CustomerId!.Value)
-                .Distinct()
-                .ToListAsync(ct);
 
-            var now = DateTime.Now;
-            foreach (int customerId in customerIds)
+            if (vehicleChanged)
             {
-                pendingNotifications.Add(new Notification
+                // Kiểm tra lại trong transaction để không xóa ghế khi vừa phát sinh vé hoặc đang có khách giữ ghế.
+                bool hasTicketsOrHolds = await _db.Tickets.AnyAsync(tk => tk.TripId == trip.Id, ct)
+                                         || await _db.TripSeats.AnyAsync(s => s.TripId == trip.Id && s.Status != SeatStatuses.Available, ct);
+                if (hasTicketsOrHolds)
                 {
-                    UserId = customerId,
-                    Type = NotificationTypes.TripUpdated,
-                    Title = "Thay đổi giờ khởi hành",
-                    Content = $"Chuyến xe {trip.TripCode} ({route.Origin} - {route.Destination}) đã cập nhật giờ khởi hành sang {trip.DepartureTime:dd/MM/yyyy HH:mm}.",
-                    IsRead = false,
-                    CreatedAt = now
-                });
-            }
-        }
+                    await transaction.RollbackAsync(ct);
+                    return Conflict(ApiResponse.Fail("Không thể thay đổi xe khi chuyến đã có vé hoặc đang có khách giữ ghế"));
+                }
 
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+                var oldSeats = await _db.TripSeats.Where(s => s.TripId == trip.Id).ToListAsync(ct);
+                _db.TripSeats.RemoveRange(oldSeats);
+                _db.TripSeats.AddRange(DbSeeder.GenerateSeatsForTrip(trip.Id, vehicle.VehicleType.SeatCount));
+            }
+
+            if (oldStatus != TripStatuses.Cancelled && targetStatus == TripStatuses.Cancelled)
+            {
+                var activeTickets = await _db.Tickets
+                    .Where(tk => tk.TripId == trip.Id && tk.Status != TicketStatuses.Cancelled)
+                    .ToListAsync(ct);
+
+                int? cancelledById = User.TryGetUserId(out int uid) ? uid : null;
+                string? cancelledByName = cancelledById == null
+                    ? null
+                    : await _db.Users.AsNoTracking()
+                        .Where(u => u.Id == cancelledById.Value)
+                        .Select(u => u.FullName + " (" + u.Role + ")")
+                        .FirstOrDefaultAsync(ct);
+                var cancelledAt = DateTime.Now;
+
+                foreach (var tk in activeTickets)
+                {
+                    tk.Status = TicketStatuses.Cancelled;
+                    tk.CancelledAt = cancelledAt;
+                    tk.CancelledByUserId = cancelledById;
+                    tk.CancelledByName = cancelledByName;
+                    tk.CancelReason = $"Chuyến xe {trip.TripCode} bị hủy";
+                }
+
+                // Hủy luôn các đơn hàng của chuyến (một đơn chỉ thuộc một chuyến), để thanh toán VietQR
+                // đến muộn không thể "hồi sinh" vé của chuyến đã hủy.
+                var tripOrders = await _db.Orders
+                    .Where(o => o.TripId == trip.Id && o.Status != TicketStatuses.Cancelled)
+                    .ToListAsync(ct);
+                foreach (var order in tripOrders)
+                {
+                    order.Status = TicketStatuses.Cancelled;
+                }
+
+                var seats = await _db.TripSeats.Where(s => s.TripId == trip.Id).ToListAsync(ct);
+                foreach (var s in seats)
+                {
+                    s.Status = SeatStatuses.Available;
+                    s.LockedUntil = null;
+                    s.HeldByUserId = null;
+                }
+
+                var customerIds = activeTickets
+                    .Where(tk => tk.CustomerId.HasValue)
+                    .Select(tk => tk.CustomerId!.Value)
+                    .Distinct();
+
+                var now = DateTime.Now;
+                foreach (int customerId in customerIds)
+                {
+                    pendingNotifications.Add(new Notification
+                    {
+                        UserId = customerId,
+                        Type = NotificationTypes.TripCancelled,
+                        Title = "Chuyến xe đã bị hủy",
+                        Content = $"Chuyến xe {trip.TripCode} ({route.Origin} - {route.Destination}) khởi hành lúc {trip.DepartureTime:dd/MM/yyyy HH:mm} đã bị hủy.",
+                        IsRead = false,
+                        CreatedAt = now
+                    });
+                }
+            }
+            else if (!isCancelledTarget && oldDeparture != trip.DepartureTime)
+            {
+                var customerIds = await _db.Tickets
+                    .AsNoTracking()
+                    .Where(tk => tk.TripId == trip.Id && tk.Status != TicketStatuses.Cancelled && tk.CustomerId.HasValue)
+                    .Select(tk => tk.CustomerId!.Value)
+                    .Distinct()
+                    .ToListAsync(ct);
+
+                var now = DateTime.Now;
+                foreach (int customerId in customerIds)
+                {
+                    pendingNotifications.Add(new Notification
+                    {
+                        UserId = customerId,
+                        Type = NotificationTypes.TripUpdated,
+                        Title = "Thay đổi giờ khởi hành",
+                        Content = $"Chuyến xe {trip.TripCode} ({route.Origin} - {route.Destination}) đã cập nhật giờ khởi hành sang {trip.DepartureTime:dd/MM/yyyy HH:mm}.",
+                        IsRead = false,
+                        CreatedAt = now
+                    });
+                }
+            }
+
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return null;
+        });
+
+        if (updateError != null)
+            return updateError;
         await _seatBroadcaster.SeatsChangedAsync(trip.Id);   // đổi xe / hủy chuyến làm sơ đồ ghế thay đổi
 
         if (pendingNotifications.Count > 0)
