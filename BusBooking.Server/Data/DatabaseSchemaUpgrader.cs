@@ -79,6 +79,39 @@ IF COL_LENGTH(N'Tickets', N'CancelledByName') IS NULL
 IF COL_LENGTH(N'Tickets', N'CancelReason') IS NULL
     ALTER TABLE [Tickets] ADD [CancelReason] NVARCHAR(500) NULL;", ct);
 
+        // Tọa độ điểm đón/trả & thông tin đặt xe trung chuyển tận nơi theo bán kính.
+        await db.Database.ExecuteSqlRawAsync(@"
+IF COL_LENGTH(N'RoutePoints', N'Latitude') IS NULL
+    ALTER TABLE [RoutePoints] ADD [Latitude] FLOAT NULL;
+IF COL_LENGTH(N'RoutePoints', N'Longitude') IS NULL
+    ALTER TABLE [RoutePoints] ADD [Longitude] FLOAT NULL;
+
+IF COL_LENGTH(N'Orders', N'ShuttleAddress') IS NULL
+    ALTER TABLE [Orders] ADD [ShuttleAddress] NVARCHAR(300) NULL;
+IF COL_LENGTH(N'Orders', N'ShuttleLat') IS NULL
+    ALTER TABLE [Orders] ADD [ShuttleLat] FLOAT NULL;
+IF COL_LENGTH(N'Orders', N'ShuttleLng') IS NULL
+    ALTER TABLE [Orders] ADD [ShuttleLng] FLOAT NULL;
+IF COL_LENGTH(N'Orders', N'ShuttleDistanceKm') IS NULL
+    ALTER TABLE [Orders] ADD [ShuttleDistanceKm] FLOAT NULL;
+
+IF COL_LENGTH(N'Tickets', N'ShuttleAddress') IS NULL
+    ALTER TABLE [Tickets] ADD [ShuttleAddress] NVARCHAR(300) NULL;
+IF COL_LENGTH(N'Tickets', N'ShuttleLat') IS NULL
+    ALTER TABLE [Tickets] ADD [ShuttleLat] FLOAT NULL;
+IF COL_LENGTH(N'Tickets', N'ShuttleLng') IS NULL
+    ALTER TABLE [Tickets] ADD [ShuttleLng] FLOAT NULL;
+IF COL_LENGTH(N'Tickets', N'ShuttleDistanceKm') IS NULL
+    ALTER TABLE [Tickets] ADD [ShuttleDistanceKm] FLOAT NULL;", ct);
+
+        await db.Database.ExecuteSqlRawAsync(@"
+UPDATE [RoutePoints] SET [Latitude] = 10.8794, [Longitude] = 106.8143 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Miền Đông Mới%';
+UPDATE [RoutePoints] SET [Latitude] = 10.8012, [Longitude] = 106.7116 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Hàng Xanh%';
+UPDATE [RoutePoints] SET [Latitude] = 10.7418, [Longitude] = 106.6184 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Miền Tây%';
+UPDATE [RoutePoints] SET [Latitude] = 11.9293, [Longitude] = 108.4455 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Đà Lạt%';
+UPDATE [RoutePoints] SET [Latitude] = 11.9728, [Longitude] = 108.4137 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Đa Phú%';
+UPDATE [RoutePoints] SET [Latitude] = 10.3547, [Longitude] = 107.0843 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Vũng Tàu%';", ct);
+
         // Đã bỏ trạng thái "Đã xác nhận": chuyển vé/đơn cũ về "Đã thanh toán" rồi siết lại ràng buộc CHECK.
         await db.Database.ExecuteSqlRawAsync(@"
 UPDATE [Tickets] SET [Status] = N'Đã thanh toán' WHERE [Status] = N'Đã xác nhận';

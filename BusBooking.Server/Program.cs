@@ -39,6 +39,8 @@ builder.Services.AddSingleton<ISeatBroadcaster, SeatBroadcaster>();
 builder.Services.AddScoped<ISeatLockService, SeatLockService>();
 builder.Services.AddScoped<IVietQrService, VietQrService>();
 builder.Services.AddScoped<IPaymentConfirmationService, PaymentConfirmationService>();
+builder.Services.AddScoped<IAiSupportService, AiSupportService>();
+builder.Services.AddScoped<IShuttleLocationService, ShuttleLocationService>();
 builder.Services.AddHostedService<SeatLockCleanupService>();
 
 // 2. Controllers & chuẩn hóa JSON camelCase + Validation error response thống nhất

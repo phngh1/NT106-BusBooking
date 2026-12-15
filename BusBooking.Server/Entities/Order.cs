@@ -41,6 +41,12 @@ public class Order
     public DateTime? PaidAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
+    [MaxLength(300)]
+    public string? ShuttleAddress { get; set; }
+    public double? ShuttleLat { get; set; }
+    public double? ShuttleLng { get; set; }
+    public double? ShuttleDistanceKm { get; set; }
+
     // Navigation properties
     public Trip Trip { get; set; } = null!;
     public User? Customer { get; set; }
