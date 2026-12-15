@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using BusBooking.Server.Data;
 using BusBooking.Server.Entities;
 using BusBooking.Shared.DTOs;
@@ -23,20 +21,14 @@ public class AiSupportService : IAiSupportService
 {
     private const string BotEmail = "ai-assistant@nhaxe.vn";
     private readonly BusBookingDbContext _db;
-    private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
-    private readonly ILogger<AiSupportService> _logger;
 
     public AiSupportService(
         BusBookingDbContext db,
-        IHttpClientFactory httpClientFactory,
-        IConfiguration configuration,
-        ILogger<AiSupportService> logger)
+        IConfiguration configuration)
     {
         _db = db;
-        _httpClientFactory = httpClientFactory;
         _configuration = configuration;
-        _logger = logger;
     }
 
     public async Task<SupportMessageDto?> TryGenerateTier1ReplyAsync(
@@ -52,9 +44,9 @@ public class AiSupportService : IAiSupportService
         if (ticket == null || ticket.Status == SupportTicketStatuses.Resolved || ticket.HandlerId.HasValue)
             return null;
 
-        // Truy vấn dữ liệu thật từ Database để AI trả lời chính xác theo nghiệp vụ
+        // Truy vấn dữ liệu thật từ Database để trả lời chính xác theo nghiệp vụ
         var now = DateTime.Now;
-        double maxShuttleRadiusKm = _configuration.GetValue("Shuttle:MaxRadiusKm", 5.0);
+        double maxShuttleRadiusKm = _configuration.GetValue("Shuttle:MaxRadiusKm", 15.0);
 
         var customerTickets = await _db.Tickets
             .AsNoTracking()
@@ -87,15 +79,6 @@ public class AiSupportService : IAiSupportService
                 tr.TripSeats.Count(s => s.Status == SeatStatuses.Available)))
             .ToListAsync(ct);
 
-        var history = await _db.SupportMessages
-            .AsNoTracking()
-            .Where(m => m.SupportTicketId == ticketId)
-            .OrderByDescending(m => m.SentAt)
-            .Take(8)
-            .OrderBy(m => m.SentAt)
-            .Select(m => new { m.SenderRole, m.Content })
-            .ToListAsync(ct);
-
         string replyText;
         string normalized = RemoveDiacritics(customerMessage).ToLowerInvariant();
         if (normalized.Contains("nhan vien") || normalized.Contains("nguoi that") || normalized.Contains("tong dai") || normalized.Contains("tu van"))
@@ -104,18 +87,7 @@ public class AiSupportService : IAiSupportService
         }
         else
         {
-            string? llmReply = await TryCallGeminiAsync(
-                customerMessage,
-                history.Select(h => $"{h.SenderRole}: {h.Content}").ToList(),
-                customerTickets,
-                upcomingTrips,
-                maxShuttleRadiusKm,
-                now,
-                ct);
-
-            replyText = !string.IsNullOrWhiteSpace(llmReply)
-                ? llmReply
-                : BuildDatabaseGroundedReply(customerMessage, customerTickets, upcomingTrips, maxShuttleRadiusKm, now);
+            replyText = BuildDatabaseGroundedReply(customerMessage, customerTickets, upcomingTrips, maxShuttleRadiusKm, now);
         }
 
         var botUser = await EnsureBotUserAsync(ct);
@@ -165,113 +137,6 @@ public class AiSupportService : IAiSupportService
         _db.Users.Add(bot);
         await _db.SaveChangesAsync(ct);
         return bot;
-    }
-
-    private async Task<string?> TryCallGeminiAsync(
-        string customerMessage,
-        IReadOnlyList<string> recentHistory,
-        IReadOnlyList<CustomerTicketSnapshot> tickets,
-        IReadOnlyList<UpcomingTripSnapshot> trips,
-        double maxShuttleRadiusKm,
-        DateTime now,
-        CancellationToken ct)
-    {
-        string? apiKey = _configuration["AiSupport:ApiKey"]?.Trim();
-        if (string.IsNullOrWhiteSpace(apiKey))
-            return null;
-
-        string model = _configuration["AiSupport:Model"]?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(model))
-            model = "gemini-2.5-flash";
-
-        var contextSb = new StringBuilder();
-        contextSb.AppendLine("Bạn là Trợ lý AI hỗ trợ bước 1 của hệ thống đặt vé xe khách BusBooking.");
-        contextSb.AppendLine("Hãy trả lời ngắn gọn, lịch sự bằng tiếng Việt, CHỈ dùng dữ liệu thật bên dưới. Không bịa thêm tuyến xe, giá vé hay mã vé.");
-        contextSb.AppendLine($"Thời điểm hiện tại: {now:HH:mm dd/MM/yyyy}.");
-        contextSb.AppendLine($"Quy định nghiệp vụ: Đặt tối đa {BookingLimits.MaxSeatsPerOrder} ghế/đơn; giữ ghế 15 phút khi chờ thanh toán VietQR; chỉ được hủy vé trước giờ khởi hành ít nhất 12 tiếng (do nhân viên hỗ trợ xử lý); xe trung chuyển đón tận nơi trong bán kính tối đa {maxShuttleRadiusKm:0.##} km quanh điểm đón.");
-        contextSb.AppendLine();
-        contextSb.AppendLine("VÉ GẦN ĐÂY CỦA KHÁCH HÀNG:");
-        if (tickets.Count == 0)
-        {
-            contextSb.AppendLine("- Khách chưa có vé nào.");
-        }
-        else
-        {
-            foreach (var tk in tickets)
-            {
-                bool canCancel = tk.Status != TicketStatuses.Cancelled && tk.DepartureTime > now.AddHours(12);
-                contextSb.AppendLine($"- Mã vé {tk.TicketCode} | Chuyến {tk.TripCode} ({tk.RouteName}) | Ghế {tk.SeatCode} | Khởi hành {tk.DepartureTime:HH:mm dd/MM/yyyy} | Giá {tk.TotalAmount:N0}đ | Trạng thái: {tk.Status} | Đủ điều kiện hủy (>=12h): {(canCancel ? "Có" : "Không")}");
-            }
-        }
-        contextSb.AppendLine();
-        contextSb.AppendLine("CÁC CHUYẾN XE SẮP CHẠY TRONG HỆ THỐNG:");
-        if (trips.Count == 0)
-        {
-            contextSb.AppendLine("- Hiện chưa có chuyến sắp chạy.");
-        }
-        else
-        {
-            foreach (var tr in trips)
-            {
-                contextSb.AppendLine($"- {tr.TripCode}: {tr.Origin} -> {tr.Destination} | {tr.DepartureTime:HH:mm dd/MM/yyyy} | {tr.VehicleType} | Giá {tr.Fare:N0}đ | Còn {tr.AvailableSeats} ghế trống");
-            }
-        }
-        if (recentHistory.Count > 0)
-        {
-            contextSb.AppendLine();
-            contextSb.AppendLine("LỊCH SỬ HỘI THOẠI GẦN ĐÂY:");
-            foreach (var line in recentHistory)
-                contextSb.AppendLine(line);
-        }
-
-        try
-        {
-            var client = _httpClientFactory.CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(12);
-
-            var payload = new
-            {
-                systemInstruction = new
-                {
-                    parts = new[] { new { text = contextSb.ToString() } }
-                },
-                contents = new[]
-                {
-                    new
-                    {
-                        role = "user",
-                        parts = new[] { new { text = customerMessage } }
-                    }
-                },
-                generationConfig = new
-                {
-                    temperature = 0.2,
-                    maxOutputTokens = 400
-                }
-            };
-
-            string url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
-            using var resp = await client.PostAsJsonAsync(url, payload, ct);
-            if (!resp.IsSuccessStatusCode)
-                return null;
-
-            using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-            if (doc.RootElement.TryGetProperty("candidates", out var candidates) && candidates.GetArrayLength() > 0)
-            {
-                var text = candidates[0]
-                    .GetProperty("content")
-                    .GetProperty("parts")[0]
-                    .GetProperty("text")
-                    .GetString();
-                return text?.Trim();
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Gọi Gemini API cho AI Support thất bại, chuyển sang trả lời theo DB nội bộ.");
-        }
-
-        return null;
     }
 
     private static string RemoveDiacritics(string text)
