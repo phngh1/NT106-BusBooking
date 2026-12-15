@@ -19,6 +19,7 @@ public class formQuanLyChuyenXe : Form
     private readonly ComboBox _cbStatus;
     private readonly ModernButton _btnSearch;
     private readonly ModernButton _btnAdd;
+    private readonly ModernButton _btnBatchAdd;
     private readonly ModernButton _btnEdit;
     private readonly ModernButton _btnViewSeats;
     private readonly DataGridView _dgv;
@@ -121,13 +122,33 @@ public class formQuanLyChuyenXe : Form
             FillColor = AppTheme.SubtleBg,
             HoverColor = AppTheme.CardBorder,
             ForeColor = AppTheme.TextSecondary,
-            Size = new Size(170, 38),
+            Size = new Size(140, 38),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 530, 9)
+            Location = new Point(toolbar.Width - 670, 9)
         };
+
+        _btnBatchAdd = new ModernButton
+        {
+            Text = "Tạo lịch lặp",
+            Icon = IconChar.CalendarPlus,
+            IconSize = 13,
+            FillColor = AppTheme.PrimarySoft,
+            HoverColor = Color.FromArgb(219, 234, 254),
+            ForeColor = AppTheme.Primary,
+            Size = new Size(150, 38),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(toolbar.Width - 510, 9)
+        };
+        _btnBatchAdd.Click += async (_, _) =>
+        {
+            using var dlg = new frmBatchTripCreator();
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
+                await LoadAsync();
+        };
+
         toolbar.Controls.AddRange(new Control[]
         {
-            _txtCode, _cbStatus, _btnSearch, _btnViewSeats, _btnEdit, _btnAdd
+            _txtCode, _cbStatus, _btnSearch, _btnViewSeats, _btnBatchAdd, _btnEdit, _btnAdd
         });
 
         _dgv = new DataGridView { Dock = DockStyle.Fill };
@@ -146,6 +167,7 @@ public class formQuanLyChuyenXe : Form
         if (SessionManager.CurrentUser?.Role != UserRoles.Admin)
         {
             _btnAdd.Visible = false;
+            _btnBatchAdd.Visible = false;
             _btnEdit.Text = "Xem chi tiết";
         }
     }

@@ -97,6 +97,30 @@ public class CreateTripResponseData
     public string TripCode { get; set; } = string.Empty;
 }
 
+public class BatchCreateTripsRequest
+{
+    public int RouteId { get; set; }
+    public int VehicleId { get; set; }
+    public int DriverId { get; set; }
+    public int? AssistantId { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    /// <summary>Các thứ trong tuần: 0 = Chủ nhật .. 6 = Thứ 7. Rỗng = tất cả các ngày.</summary>
+    public List<int> DaysOfWeek { get; set; } = new();
+    /// <summary>Danh sách khung giờ khởi hành (định dạng HH:mm), vd: ["07:00", "13:30"].</summary>
+    public List<string> DepartureTimes { get; set; } = new();
+    public decimal Price { get; set; }
+    public decimal Surcharge { get; set; }
+}
+
+public class BatchCreateTripsResponseData
+{
+    public int CreatedCount { get; set; }
+    public int SkippedCount { get; set; }
+    public List<CreateTripResponseData> CreatedTrips { get; set; } = new();
+    public List<string> SkippedReasons { get; set; } = new();
+}
+
 // ---------------- 3. ROUTES ----------------
 public class AdminRouteDto
 {
@@ -126,6 +150,8 @@ public class RoutePointInputDto
     public int? Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
 }
 
 public class CreateRouteRequest
@@ -246,6 +272,8 @@ public class AdminTicketDetailDto
     public PassengerInfoDto Passenger { get; set; } = new();
     public string PickupPoint { get; set; } = string.Empty;
     public string DropoffPoint { get; set; } = string.Empty;
+    public string? ShuttleAddress { get; set; }
+    public double? ShuttleDistanceKm { get; set; }
     public decimal TotalAmount { get; set; }
 
     // Thông tin hủy (chỉ có khi vé đã bị hủy bởi nhân viên).
@@ -273,6 +301,9 @@ public class CounterBookingRequest
     public string? PassengerEmail { get; set; }
     public int PickupPointId { get; set; }
     public int DropoffPointId { get; set; }
+    public string? ShuttleAddress { get; set; }
+    public double? ShuttleLat { get; set; }
+    public double? ShuttleLng { get; set; }
     public string? PaymentMethod { get; set; }
 }
 

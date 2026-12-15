@@ -259,6 +259,186 @@ public class AdminTripsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, ApiResponse<CreateTripResponseData>.Ok(data, "Thêm chuyến thành công"));
     }
 
+    // 27b. POST /api/admin/trips/batch (Tạo chuyến xe hàng loạt theo lịch cố định)
+    [HttpPost("batch")]
+    [Authorize(Roles = UserRoles.Admin)]
+    public async Task<IActionResult> BatchCreateTrips([FromBody] BatchCreateTripsRequest request, CancellationToken ct)
+    {
+        if (request.RouteId <= 0 ||
+            request.VehicleId <= 0 ||
+            request.DriverId <= 0 ||
+            request.Price <= 0 ||
+            request.Surcharge < 0 ||
+            request.DepartureTimes.Count == 0 ||
+            (request.AssistantId.HasValue && request.AssistantId.Value <= 0))
+        {
+            return BadRequest(ApiResponse.Fail("Dữ liệu tạo lịch hàng loạt thiếu hoặc sai định dạng"));
+        }
+
+        if (request.AssistantId.HasValue && request.AssistantId.Value == request.DriverId)
+            return BadRequest(ApiResponse.Fail("Tài xế và phụ xe không thể là cùng một người"));
+
+        var startDate = request.StartDate.Date;
+        var endDate = request.EndDate.Date;
+        if (endDate < startDate)
+            return BadRequest(ApiResponse.Fail("Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu"));
+
+        if ((endDate - startDate).TotalDays > 60)
+            return BadRequest(ApiResponse.Fail("Mỗi lần tạo lịch hàng loạt tối đa 60 ngày"));
+
+        var parsedTimes = new List<TimeSpan>();
+        foreach (var raw in request.DepartureTimes.Select(t => t.Trim()).Where(t => t.Length > 0).Distinct())
+        {
+            if (!TimeSpan.TryParseExact(raw, new[] { @"hh\:mm", @"h\:mm" }, null, out var ts))
+                return BadRequest(ApiResponse.Fail($"Khung giờ '{raw}' không hợp lệ (định dạng HH:mm)"));
+            parsedTimes.Add(ts);
+        }
+        if (parsedTimes.Count == 0)
+            return BadRequest(ApiResponse.Fail("Vui lòng nhập ít nhất 1 khung giờ khởi hành"));
+
+        var allowedDays = request.DaysOfWeek.Count > 0
+            ? request.DaysOfWeek.Select(d => (DayOfWeek)((d % 7 + 7) % 7)).ToHashSet()
+            : Enum.GetValues<DayOfWeek>().ToHashSet();
+
+        var dummySingle = new CreateTripRequest
+        {
+            RouteId = request.RouteId,
+            VehicleId = request.VehicleId,
+            DriverId = request.DriverId,
+            AssistantId = request.AssistantId,
+            Price = request.Price,
+            Surcharge = request.Surcharge
+        };
+
+        var (errorResult, route, vehicle) = await ValidateTripResourcesAsync(
+            null, dummySingle, isCancelledTarget: false, ct);
+        if (errorResult != null || route == null || vehicle == null)
+            return errorResult!;
+
+        int durationMinutes = route.DurationMinutes is > 0 ? route.DurationMinutes.Value : 180;
+        var now = DateTime.Now;
+
+        var candidateSlots = new List<DateTime>();
+        for (var day = startDate; day <= endDate; day = day.AddDays(1))
+        {
+            if (!allowedDays.Contains(day.DayOfWeek))
+                continue;
+            foreach (var ts in parsedTimes.OrderBy(x => x))
+            {
+                candidateSlots.Add(day.Add(ts));
+            }
+        }
+
+        if (candidateSlots.Count == 0)
+            return BadRequest(ApiResponse.Fail("Không có ngày nào khớp với thứ trong tuần đã chọn"));
+
+        if (candidateSlots.Count > 100)
+            return BadRequest(ApiResponse.Fail("Mỗi lần tạo hàng loạt tối đa 100 chuyến"));
+
+        var validSlots = new List<(DateTime Departure, DateTime Arrival)>();
+        var skippedReasons = new List<string>();
+
+        foreach (var dep in candidateSlots)
+        {
+            if (dep <= now)
+            {
+                skippedReasons.Add($"{dep:dd/MM HH:mm}: Thời gian đã qua");
+                continue;
+            }
+
+            var arr = dep.AddMinutes(durationMinutes);
+
+            // Kiểm tra chồng lấn với các chuyến vừa được duyệt trong cùng đợt
+            var batchOverlap = validSlots.FirstOrDefault(s =>
+                dep < s.Arrival.AddMinutes(ScheduleRules.TurnaroundMinutes) &&
+                arr > s.Departure.AddMinutes(-ScheduleRules.TurnaroundMinutes));
+            if (batchOverlap != default)
+            {
+                skippedReasons.Add($"{dep:dd/MM HH:mm}: Quá sát chuyến {batchOverlap.Departure:dd/MM HH:mm} trong cùng lịch");
+                continue;
+            }
+
+            var conflict = await CheckScheduleConflictAsync(
+                null, request.VehicleId, request.DriverId, request.AssistantId, dep, arr, ct);
+            if (conflict != null)
+            {
+                string reason = conflict is ObjectResult { Value: ApiResponse<object> resp }
+                    ? resp.Message
+                    : "Trùng lịch xe hoặc nhân viên";
+                skippedReasons.Add($"{dep:dd/MM HH:mm}: {reason}");
+                continue;
+            }
+
+            validSlots.Add((dep, arr));
+        }
+
+        var createdTrips = new List<CreateTripResponseData>();
+        if (validSlots.Count > 0)
+        {
+            string basePrefix = await GenerateNextTripCodeAsync(ct);
+            int nextSeq = int.Parse(basePrefix[2..]);
+
+            var strategy = _db.Database.CreateExecutionStrategy();
+            await strategy.ExecuteAsync(async () =>
+            {
+                await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
+                var batchEntities = new List<Trip>();
+                foreach (var slot in validSlots)
+                {
+                    string code = $"CH{nextSeq:D4}";
+                    while (await _db.Trips.AnyAsync(tr => tr.TripCode == code, ct))
+                    {
+                        nextSeq++;
+                        code = $"CH{nextSeq:D4}";
+                    }
+                    nextSeq++;
+
+                    batchEntities.Add(new Trip
+                    {
+                        TripCode = code,
+                        RouteId = route.Id,
+                        VehicleId = vehicle.Id,
+                        DriverId = request.DriverId,
+                        AssistantId = request.AssistantId,
+                        DepartureTime = slot.Departure,
+                        EstimatedArrival = slot.Arrival,
+                        Price = request.Price,
+                        Surcharge = request.Surcharge,
+                        Status = TripStatuses.Upcoming,
+                        CreatedAt = now
+                    });
+                }
+
+                _db.Trips.AddRange(batchEntities);
+                await _db.SaveChangesAsync(ct);
+
+                var allSeats = new List<TripSeat>();
+                foreach (var tr in batchEntities)
+                {
+                    allSeats.AddRange(DbSeeder.GenerateSeatsForTrip(tr.Id, vehicle.VehicleType.SeatCount));
+                    createdTrips.Add(new CreateTripResponseData { TripId = tr.Id, TripCode = tr.TripCode });
+                }
+
+                _db.TripSeats.AddRange(allSeats);
+                await _db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            });
+        }
+
+        var result = new BatchCreateTripsResponseData
+        {
+            CreatedCount = createdTrips.Count,
+            SkippedCount = skippedReasons.Count,
+            CreatedTrips = createdTrips,
+            SkippedReasons = skippedReasons
+        };
+
+        return Ok(ApiResponse<BatchCreateTripsResponseData>.Ok(
+            result,
+            $"Đã tạo {result.CreatedCount} chuyến, bỏ qua {result.SkippedCount} khung giờ"));
+    }
+
     // 28. GET /api/admin/trips/{tripId}
     [HttpGet("{tripId:int}")]
     [Authorize(Roles = $"{UserRoles.Admin},{UserRoles.Support},{UserRoles.Staff}")]
@@ -564,7 +744,9 @@ public class AdminTripsController : ControllerBase
                 Id = p.Id,
                 Type = p.Type,
                 Name = p.Name,
-                Address = p.Address
+                Address = p.Address,
+                Latitude = p.Latitude,
+                Longitude = p.Longitude
             })
             .ToListAsync(ct);
 
