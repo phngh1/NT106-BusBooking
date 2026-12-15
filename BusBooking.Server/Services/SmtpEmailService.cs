@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Mail;
+using System.Net.Mime;
+using System.Text;
 using BusBooking.Shared.Enums;
 
 namespace BusBooking.Server.Services;
@@ -42,9 +44,6 @@ public class SmtpEmailService : IEmailService
                       <p style="margin:0 0 8px;">Mã có hiệu lực trong <b>5 phút</b>. Vui lòng <b>không chia sẻ</b> mã này cho bất kỳ ai, kể cả nhân viên BusBooking.</p>
                       <p style="margin:0;color:#64748b;font-size:13px;">Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email.</p>
                     </td></tr>
-                    <tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;">
-                      Ban Quản trị Hệ thống Đặt vé xe BusBooking &middot; Hotline CSKH: 1900 6868
-                    </td></tr>
                   </table>
                 </td></tr>
               </table>
@@ -53,11 +52,19 @@ public class SmtpEmailService : IEmailService
             """;
 
         _logger.LogInformation("Chuẩn bị gửi OTP mục đích {Purpose} tới {Email}", purpose, toEmail);
-        return await SendEmailInternalAsync(toEmail, subject, body, isHtml: true, devOtpCode: code, cancellationToken);
+        return await SendEmailInternalAsync(toEmail, subject, body, isHtml: true, devOtpCode: code, inlinePngImages: null, cancellationToken);
     }
 
     public Task<bool> SendEmailAsync(string toEmail, string subject, string body, bool isHtml = false, CancellationToken cancellationToken = default)
-        => SendEmailInternalAsync(toEmail, subject, body, isHtml, devOtpCode: null, cancellationToken);
+        => SendEmailInternalAsync(toEmail, subject, body, isHtml, devOtpCode: null, inlinePngImages: null, cancellationToken);
+
+    public Task<bool> SendEmailWithInlineImagesAsync(
+        string toEmail,
+        string subject,
+        string htmlBody,
+        IReadOnlyDictionary<string, byte[]> inlinePngImages,
+        CancellationToken cancellationToken = default)
+        => SendEmailInternalAsync(toEmail, subject, htmlBody, isHtml: true, devOtpCode: null, inlinePngImages, cancellationToken);
 
     private async Task<bool> SendEmailInternalAsync(
         string toEmail,
@@ -65,6 +72,7 @@ public class SmtpEmailService : IEmailService
         string body,
         bool isHtml,
         string? devOtpCode,
+        IReadOnlyDictionary<string, byte[]>? inlinePngImages,
         CancellationToken cancellationToken)
     {
         string host = _configuration["Smtp:Host"] ?? "smtp.gmail.com";
@@ -113,13 +121,40 @@ public class SmtpEmailService : IEmailService
                 Subject = subject,
                 Body = body,
                 IsBodyHtml = isHtml,
-                SubjectEncoding = System.Text.Encoding.UTF8,
-                BodyEncoding = System.Text.Encoding.UTF8
+                SubjectEncoding = Encoding.UTF8,
+                BodyEncoding = Encoding.UTF8
             };
             message.To.Add(toEmail.Trim());
 
-            cancellationToken.ThrowIfCancellationRequested();
-            await client.SendMailAsync(message, cancellationToken);
+            var disposables = new List<IDisposable>();
+            try
+            {
+                if (isHtml && inlinePngImages is { Count: > 0 })
+                {
+                    var htmlView = AlternateView.CreateAlternateViewFromString(body, Encoding.UTF8, MediaTypeNames.Text.Html);
+                    foreach (var kv in inlinePngImages)
+                    {
+                        var stream = new MemoryStream(kv.Value);
+                        var resource = new LinkedResource(stream, "image/png")
+                        {
+                            ContentId = kv.Key,
+                            TransferEncoding = TransferEncoding.Base64
+                        };
+                        htmlView.LinkedResources.Add(resource);
+                        disposables.Add(stream);
+                    }
+                    message.AlternateViews.Add(htmlView);
+                    disposables.Add(htmlView);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                await client.SendMailAsync(message, cancellationToken);
+            }
+            finally
+            {
+                foreach (var d in disposables)
+                    d.Dispose();
+            }
 
             _logger.LogInformation("Đã gửi email thành công tới {Email} qua SMTP {Host}:{Port}", toEmail, host, port);
             return true;

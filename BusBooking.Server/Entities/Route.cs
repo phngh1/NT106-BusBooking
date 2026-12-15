@@ -43,6 +43,9 @@ public class RoutePoint
     [Required, MaxLength(250)]
     public string Address { get; set; } = string.Empty;
 
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+
     public int OrderIndex { get; set; } = 1;
 
     // Navigation properties

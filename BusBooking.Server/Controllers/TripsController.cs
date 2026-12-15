@@ -171,7 +171,9 @@ public class TripsController : ControllerBase
                 Id = p.Id,
                 Type = p.Type,
                 Name = p.Name,
-                Address = p.Address
+                Address = p.Address,
+                Latitude = p.Latitude,
+                Longitude = p.Longitude
             })
             .ToListAsync(ct);
 

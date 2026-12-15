@@ -25,17 +25,20 @@ public class AdminTicketsController : ControllerBase
     private readonly ISeatLockService _seatLockService;
     private readonly ISeatBroadcaster _seatBroadcaster;
     private readonly IVietQrService _vietQrService;
+    private readonly IShuttleLocationService _shuttleLocationService;
 
     public AdminTicketsController(
         BusBookingDbContext db,
         ISeatLockService seatLockService,
         ISeatBroadcaster seatBroadcaster,
-        IVietQrService vietQrService)
+        IVietQrService vietQrService,
+        IShuttleLocationService shuttleLocationService)
     {
         _db = db;
         _seatLockService = seatLockService;
         _seatBroadcaster = seatBroadcaster;
         _vietQrService = vietQrService;
+        _shuttleLocationService = shuttleLocationService;
     }
 
     // POST /api/admin/tickets/holds/{tripId}/seats/{seatId}: nhân viên quầy bấm chọn ghế thì giữ ghế ngay.
@@ -177,6 +180,8 @@ public class AdminTicketsController : ControllerBase
                 },
                 PickupPoint = tk.PickupPoint.Name,
                 DropoffPoint = tk.DropoffPoint.Name,
+                ShuttleAddress = tk.ShuttleAddress,
+                ShuttleDistanceKm = tk.ShuttleDistanceKm,
                 TotalAmount = tk.TotalAmount,
                 CancelledAt = tk.CancelledAt,
                 CancelledByName = tk.CancelledByName,
@@ -357,6 +362,27 @@ public class AdminTicketsController : ControllerBase
         if (!validPickup || !validDropoff)
             return BadRequest(ApiResponse.Fail("Điểm đón hoặc điểm trả không hợp lệ cho tuyến xe"));
 
+        string? shuttleAddress = string.IsNullOrWhiteSpace(request.ShuttleAddress) ? null : request.ShuttleAddress.Trim();
+        double? shuttleLat = request.ShuttleLat;
+        double? shuttleLng = request.ShuttleLng;
+        double? shuttleDistanceKm = null;
+
+        bool wantsShuttle = shuttleAddress != null || shuttleLat.HasValue || shuttleLng.HasValue;
+        if (wantsShuttle)
+        {
+            if (shuttleAddress == null || !shuttleLat.HasValue || !shuttleLng.HasValue)
+                return BadRequest(ApiResponse.Fail("Vui lòng chọn vị trí trung chuyển trên bản đồ và nhập địa chỉ đón"));
+
+            var (ok, checkData, checkMsg) = await _shuttleLocationService.CheckShuttleRadiusAsync(
+                request.PickupPointId, shuttleLat.Value, shuttleLng.Value, ct);
+            if (!ok || checkData == null)
+                return BadRequest(ApiResponse.Fail(checkMsg));
+            if (!checkData.IsSupported)
+                return BadRequest(ApiResponse.Fail(checkData.Message));
+
+            shuttleDistanceKm = checkData.DistanceKm;
+        }
+
         int? linkedCustomerId = null;
         if (normalizedEmail != null)
         {
@@ -427,6 +453,10 @@ public class AdminTicketsController : ControllerBase
                 Status = targetOrderStatus,
                 PaymentMethod = chosenMethod,
                 PaidAt = paidAt,
+                ShuttleAddress = shuttleAddress,
+                ShuttleLat = shuttleLat,
+                ShuttleLng = shuttleLng,
+                ShuttleDistanceKm = shuttleDistanceKm,
                 CreatedAt = now
             };
 
@@ -443,6 +473,10 @@ public class AdminTicketsController : ControllerBase
                     PassengerEmail = normalizedEmail,
                     PickupPointId = request.PickupPointId,
                     DropoffPointId = request.DropoffPointId,
+                    ShuttleAddress = shuttleAddress,
+                    ShuttleLat = shuttleLat,
+                    ShuttleLng = shuttleLng,
+                    ShuttleDistanceKm = shuttleDistanceKm,
                     TotalAmount = pricePerSeat,
                     Channel = BookingChannels.Direct,
                     Status = targetOrderStatus,

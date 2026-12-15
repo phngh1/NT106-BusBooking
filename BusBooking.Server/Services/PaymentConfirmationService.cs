@@ -6,6 +6,7 @@ using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Enums;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using QRCoder;
 
 namespace BusBooking.Server.Services;
 
@@ -86,8 +87,13 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                 o.TotalAmount,
                 o.Status,
                 o.PaidAt,
+                o.ShuttleAddress,
+                o.ShuttleDistanceKm,
                 TripCode = o.Trip.TripCode,
                 DepartureTime = o.Trip.DepartureTime,
+                EstimatedArrival = o.Trip.EstimatedArrival,
+                VehiclePlate = o.Trip.Vehicle.LicensePlate,
+                VehicleType = o.Trip.Vehicle.VehicleType.Name,
                 RouteName = o.Trip.Route.Origin + " - " + o.Trip.Route.Destination
             })
             .FirstOrDefaultAsync(ct);
@@ -122,7 +128,18 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         var tickets = await _db.Tickets
             .AsNoTracking()
             .Where(t => t.OrderId == orderInfo.Id)
-            .Select(t => new { t.Id, t.SeatId, t.TicketCode, t.TotalAmount, SeatCode = t.Seat.SeatCode })
+            .Select(t => new
+            {
+                t.Id,
+                t.SeatId,
+                t.TicketCode,
+                t.TotalAmount,
+                SeatCode = t.Seat.SeatCode,
+                PickupName = t.PickupPoint.Name,
+                PickupAddress = t.PickupPoint.Address,
+                DropoffName = t.DropoffPoint.Name,
+                DropoffAddress = t.DropoffPoint.Address
+            })
             .OrderBy(t => t.SeatCode)
             .ToListAsync(ct);
 
@@ -310,46 +327,88 @@ public class PaymentConfirmationService : IPaymentConfirmationService
         if (!string.IsNullOrWhiteSpace(orderInfo.ContactEmail))
         {
             static string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
+
+            static byte[] GenerateQrPng(string payload)
+            {
+                using var qrGen = new QRCodeGenerator();
+                using var qrData = qrGen.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
+                var pngQr = new PngByteQRCode(qrData);
+                return pngQr.GetGraphic(6);
+            }
+
+            var inlineImages = new Dictionary<string, byte[]>
+            {
+                ["order_qr"] = GenerateQrPng($"BUSBOOKING|ORDER|{orderInfo.OrderCode}|{orderInfo.TripCode}|{seatList}")
+            };
+
+            foreach (var t in tickets)
+            {
+                inlineImages[$"qr_{t.Id}"] = GenerateQrPng($"BUSBOOKING|TICKET|{t.TicketCode}|{orderInfo.TripCode}|{t.SeatCode}");
+            }
+
+            var firstTicket = tickets.FirstOrDefault();
+            string pickupText = firstTicket != null ? $"{firstTicket.PickupName} ({firstTicket.PickupAddress})" : "";
+            string dropoffText = firstTicket != null ? $"{firstTicket.DropoffName} ({firstTicket.DropoffAddress})" : "";
+
             string ticketRows = string.Concat(tickets.Select(t =>
-                $"<tr><td style=\"padding:8px 10px;border-bottom:1px solid #e2e8f0;\">{H(t.SeatCode)}</td>" +
+                $"<tr>" +
+                $"<td style=\"padding:8px 10px;border-bottom:1px solid #e2e8f0;\"><b>{H(t.SeatCode)}</b></td>" +
                 $"<td style=\"padding:8px 10px;border-bottom:1px solid #e2e8f0;font-family:Consolas,monospace;\">{H(t.TicketCode)}</td>" +
-                $"<td style=\"padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;\">{t.TotalAmount:N0} đ</td></tr>"));
+                $"<td style=\"padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:center;\"><img src=\"cid:qr_{t.Id}\" alt=\"QR {H(t.TicketCode)}\" width=\"64\" height=\"64\" style=\"display:block;margin:0 auto;\"/></td>" +
+                $"<td style=\"padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:right;\">{t.TotalAmount:N0} đ</td>" +
+                $"</tr>"));
             string transRow = transId.HasValue
                 ? $"<tr><td style=\"padding:4px 0;color:#64748b;\">Mã giao dịch SePay</td><td style=\"padding:4px 0;\">{transId.Value}</td></tr>"
                 : string.Empty;
-            string subject = $"[BusBooking] Hóa đơn điện tử đơn hàng {orderInfo.OrderCode}";
+            string shuttleRow = !string.IsNullOrWhiteSpace(orderInfo.ShuttleAddress)
+                ? $"<tr><td style=\"padding:4px 0;color:#64748b;\">Trung chuyển tận nơi</td><td style=\"padding:4px 0;\"><b>{H(orderInfo.ShuttleAddress)}</b>" +
+                  (orderInfo.ShuttleDistanceKm.HasValue ? $" ({orderInfo.ShuttleDistanceKm.Value:0.##} km)" : "") +
+                  "</td></tr>"
+                : string.Empty;
+
+            string subject = $"[BusBooking] Vé điện tử & Mã QR đơn hàng {orderInfo.OrderCode}";
             string body = $"""
                 <!DOCTYPE html>
                 <html lang="vi">
                 <body style="margin:0;padding:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif;">
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:32px 0;">
                     <tr><td align="center">
-                      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+                      <table role="presentation" width="580" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
                         <tr><td style="background:#1e1b4b;padding:20px 28px;color:#ffffff;">
-                          <div style="font-size:20px;font-weight:bold;">BusBooking</div>
-                          <div style="font-size:13px;color:#c7d2fe;">Hóa đơn điện tử &middot; Đơn {H(orderInfo.OrderCode)}</div>
+                          <div style="font-size:20px;font-weight:bold;">BusBooking &middot; Vé Điện Tử</div>
+                          <div style="font-size:13px;color:#c7d2fe;">Xác nhận thanh toán &amp; mã QR lên xe &middot; Đơn {H(orderInfo.OrderCode)}</div>
                         </td></tr>
                         <tr><td style="padding:28px;color:#0f172a;font-size:15px;line-height:1.6;">
                           <p style="margin:0 0 12px;">Kính gửi Quý khách <b>{H(orderInfo.ContactName)}</b>,</p>
                           <p style="margin:0 0 18px;">Đơn hàng của Quý khách đã được <b style="color:#15803d;">thanh toán thành công</b> qua {H(channelDisplay)}.</p>
+                          <div style="text-align:center;margin:0 0 20px;padding:16px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;">
+                            <div style="font-size:12px;color:#475569;margin-bottom:8px;font-weight:bold;">MÃ QR ĐƠN HÀNG CHECK-IN LÊN XE</div>
+                            <img src="cid:order_qr" alt="QR Đơn hàng" width="150" height="150" style="display:block;margin:0 auto;"/>
+                            <div style="font-family:Consolas,monospace;font-size:13px;color:#1e1b4b;margin-top:8px;">{H(orderInfo.OrderCode)}</div>
+                          </div>
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:0 0 18px;">
-                            <tr><td style="padding:4px 0;color:#64748b;width:150px;">Mã đơn hàng</td><td style="padding:4px 0;"><b>{H(orderInfo.OrderCode)}</b></td></tr>
+                            <tr><td style="padding:4px 0;color:#64748b;width:155px;">Mã đơn hàng</td><td style="padding:4px 0;"><b>{H(orderInfo.OrderCode)}</b></td></tr>
                             <tr><td style="padding:4px 0;color:#64748b;">Tuyến xe</td><td style="padding:4px 0;">{H(orderInfo.RouteName)}</td></tr>
-                            <tr><td style="padding:4px 0;color:#64748b;">Chuyến</td><td style="padding:4px 0;">{H(orderInfo.TripCode)}</td></tr>
+                            <tr><td style="padding:4px 0;color:#64748b;">Chuyến xe</td><td style="padding:4px 0;">{H(orderInfo.TripCode)} ({H(orderInfo.VehicleType)} - {H(orderInfo.VehiclePlate)})</td></tr>
                             <tr><td style="padding:4px 0;color:#64748b;">Khởi hành</td><td style="padding:4px 0;"><b>{orderInfo.DepartureTime:HH:mm dd/MM/yyyy}</b></td></tr>
+                            <tr><td style="padding:4px 0;color:#64748b;">Dự kiến đến</td><td style="padding:4px 0;">{orderInfo.EstimatedArrival:HH:mm dd/MM/yyyy}</td></tr>
+                            <tr><td style="padding:4px 0;color:#64748b;">Điểm đón</td><td style="padding:4px 0;">{H(pickupText)}</td></tr>
+                            <tr><td style="padding:4px 0;color:#64748b;">Điểm trả</td><td style="padding:4px 0;">{H(dropoffText)}</td></tr>
+                            {shuttleRow}
                             {transRow}
                           </table>
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border:1px solid #e2e8f0;border-radius:8px;">
                             <tr style="background:#f8fafc;color:#475569;">
                               <th align="left" style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Ghế</th>
                               <th align="left" style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Mã vé</th>
+                              <th align="center" style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Mã QR</th>
                               <th align="right" style="padding:8px 10px;border-bottom:1px solid #e2e8f0;">Giá</th>
                             </tr>
                             {ticketRows}
-                            <tr><td colspan="2" style="padding:10px;font-weight:bold;">Tổng tiền ({tickets.Count} vé)</td>
+                            <tr><td colspan="3" style="padding:10px;font-weight:bold;">Tổng tiền ({tickets.Count} vé)</td>
                                 <td style="padding:10px;text-align:right;font-weight:bold;color:#4338ca;">{orderInfo.TotalAmount:N0} đ</td></tr>
                           </table>
-                          <p style="margin:18px 0 0;">Mỗi ghế có một mã vé riêng, vui lòng xuất trình mã vé khi lên xe.<br/>Chúc Quý khách có một chuyến đi an toàn và thoải mái!</p>
+                          <p style="margin:18px 0 0;">Vui lòng xuất trình mã QR hoặc mã vé khi lên xe trước giờ khởi hành 15 phút.<br/>Chúc Quý khách có một chuyến đi an toàn và thoải mái!</p>
                         </td></tr>
                         <tr><td style="padding:16px 28px;background:#f8fafc;color:#64748b;font-size:12px;border-top:1px solid #e2e8f0;">
                           Hệ thống Đặt vé xe trực tuyến BusBooking &middot; Hotline CSKH: 1900 6868
@@ -361,10 +420,11 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                 </html>
                 """;
 
-            bool emailSent = await _emailService.SendEmailAsync(orderInfo.ContactEmail, subject, body, isHtml: true, ct);
+            bool emailSent = await _emailService.SendEmailWithInlineImagesAsync(
+                orderInfo.ContactEmail, subject, body, inlineImages, ct);
             if (!emailSent)
             {
-                _logger.LogWarning("Không gửi được email hóa đơn cho đơn {OrderCode} tới {Email}", orderInfo.OrderCode, orderInfo.ContactEmail);
+                _logger.LogWarning("Không gửi được email vé điện tử cho đơn {OrderCode} tới {Email}", orderInfo.OrderCode, orderInfo.ContactEmail);
             }
         }
 

@@ -227,10 +227,12 @@ public class formNoiDungHoTro : UserControl
         if (msg.Id > 0 && !_renderedMessageIds.Add(msg.Id))
             return;
 
+        bool isAi = string.Equals(msg.SenderRole, "AI", StringComparison.OrdinalIgnoreCase);
         bool isMe = string.Equals(msg.SenderRole, UserRoles.Admin, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(msg.SenderRole, UserRoles.Support, StringComparison.OrdinalIgnoreCase);
+                    string.Equals(msg.SenderRole, UserRoles.Support, StringComparison.OrdinalIgnoreCase) ||
+                    isAi;
         int rowW = Math.Max(420, _flowMessages.ClientSize.Width - 36);
-        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW, "Khách hàng"));
+        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW, isAi ? "Trợ lý AI" : "Khách hàng"));
     }
 
     public void AppendRealtimeMessage(SupportMessageDto msg)

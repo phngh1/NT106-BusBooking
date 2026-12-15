@@ -211,17 +211,17 @@ public static class DbSeeder
         await db.SaveChangesAsync();
 
         // 5. Điểm đón / Điểm trả của từng tuyến
-        var dlPickup1 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Pickup, Name = "Bến xe Miền Đông Mới", Address = "501 Hoàng Hữu Nam, TP. Thủ Đức, TP.HCM", OrderIndex = 1 };
-        var dlPickup2 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Pickup, Name = "Văn phòng Hàng Xanh", Address = "486 Điện Biên Phủ, Bình Thạnh, TP.HCM", OrderIndex = 2 };
-        var dlDropoff1 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Dropoff, Name = "Bến xe Liên tỉnh Đà Lạt", Address = "01 Tô Hiến Thành, Phường 3, Đà Lạt", OrderIndex = 1 };
-        var dlDropoff2 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Dropoff, Name = "Ngã 3 Đa Phú", Address = "Đường Ankroet, Phường 7, Đà Lạt", OrderIndex = 2 };
+        var dlPickup1 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Pickup, Name = "Bến xe Miền Đông Mới", Address = "501 Hoàng Hữu Nam, TP. Thủ Đức, TP.HCM", Latitude = 10.8794, Longitude = 106.8143, OrderIndex = 1 };
+        var dlPickup2 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Pickup, Name = "Văn phòng Hàng Xanh", Address = "486 Điện Biên Phủ, Bình Thạnh, TP.HCM", Latitude = 10.8012, Longitude = 106.7116, OrderIndex = 2 };
+        var dlDropoff1 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Dropoff, Name = "Bến xe Liên tỉnh Đà Lạt", Address = "01 Tô Hiến Thành, Phường 3, Đà Lạt", Latitude = 11.9293, Longitude = 108.4455, OrderIndex = 1 };
+        var dlDropoff2 = new RoutePoint { RouteId = routeDalat.Id, Type = RoutePointTypes.Dropoff, Name = "Ngã 3 Đa Phú", Address = "Đường Ankroet, Phường 7, Đà Lạt", Latitude = 11.9728, Longitude = 108.4137, OrderIndex = 2 };
 
-        var vtPickup1 = new RoutePoint { RouteId = routeVungTau.Id, Type = RoutePointTypes.Pickup, Name = "Bến xe Miền Tây", Address = "395 Kinh Dương Vương, Bình Tân, TP.HCM", OrderIndex = 1 };
-        var vtPickup2 = new RoutePoint { RouteId = routeVungTau.Id, Type = RoutePointTypes.Pickup, Name = "Trạm Hàng Xanh", Address = "486 Điện Biên Phủ, Bình Thạnh, TP.HCM", OrderIndex = 2 };
-        var vtDropoff1 = new RoutePoint { RouteId = routeVungTau.Id, Type = RoutePointTypes.Dropoff, Name = "Bến xe Vũng Tàu", Address = "192 Nam Kỳ Khởi Nghĩa, TP. Vũng Tàu", OrderIndex = 1 };
+        var vtPickup1 = new RoutePoint { RouteId = routeVungTau.Id, Type = RoutePointTypes.Pickup, Name = "Bến xe Miền Tây", Address = "395 Kinh Dương Vương, Bình Tân, TP.HCM", Latitude = 10.7418, Longitude = 106.6184, OrderIndex = 1 };
+        var vtPickup2 = new RoutePoint { RouteId = routeVungTau.Id, Type = RoutePointTypes.Pickup, Name = "Trạm Hàng Xanh", Address = "486 Điện Biên Phủ, Bình Thạnh, TP.HCM", Latitude = 10.8012, Longitude = 106.7116, OrderIndex = 2 };
+        var vtDropoff1 = new RoutePoint { RouteId = routeVungTau.Id, Type = RoutePointTypes.Dropoff, Name = "Bến xe Vũng Tàu", Address = "192 Nam Kỳ Khởi Nghĩa, TP. Vũng Tàu", Latitude = 10.3547, Longitude = 107.0843, OrderIndex = 1 };
 
-        var rtPickup1 = new RoutePoint { RouteId = routeReturn.Id, Type = RoutePointTypes.Pickup, Name = "Bến xe Liên tỉnh Đà Lạt", Address = "01 Tô Hiến Thành, Phường 3, Đà Lạt", OrderIndex = 1 };
-        var rtDropoff1 = new RoutePoint { RouteId = routeReturn.Id, Type = RoutePointTypes.Dropoff, Name = "Bến xe Miền Đông Mới", Address = "501 Hoàng Hữu Nam, TP. Thủ Đức, TP.HCM", OrderIndex = 1 };
+        var rtPickup1 = new RoutePoint { RouteId = routeReturn.Id, Type = RoutePointTypes.Pickup, Name = "Bến xe Liên tỉnh Đà Lạt", Address = "01 Tô Hiến Thành, Phường 3, Đà Lạt", Latitude = 11.9293, Longitude = 108.4455, OrderIndex = 1 };
+        var rtDropoff1 = new RoutePoint { RouteId = routeReturn.Id, Type = RoutePointTypes.Dropoff, Name = "Bến xe Miền Đông Mới", Address = "501 Hoàng Hữu Nam, TP. Thủ Đức, TP.HCM", Latitude = 10.8794, Longitude = 106.8143, OrderIndex = 1 };
 
         db.RoutePoints.AddRange(
             dlPickup1, dlPickup2, dlDropoff1, dlDropoff2,

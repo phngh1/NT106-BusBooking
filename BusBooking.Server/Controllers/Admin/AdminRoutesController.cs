@@ -151,7 +151,9 @@ public class AdminRoutesController : ControllerBase
                 Id = p.Id,
                 Type = p.Type,
                 Name = p.Name,
-                Address = p.Address
+                Address = p.Address,
+                Latitude = p.Latitude,
+                Longitude = p.Longitude
             })
             .ToList();
 
@@ -298,6 +300,8 @@ public class AdminRoutesController : ControllerBase
                 Type = type,
                 Name = inputs[i].Name.Trim(),
                 Address = inputs[i].Address.Trim(),
+                Latitude = inputs[i].Latitude,
+                Longitude = inputs[i].Longitude,
                 OrderIndex = i + 1
             });
         }
@@ -334,6 +338,11 @@ public class AdminRoutesController : ControllerBase
             {
                 match.Name = name;
                 match.Address = address;
+                if (input.Latitude.HasValue && input.Longitude.HasValue)
+                {
+                    match.Latitude = input.Latitude;
+                    match.Longitude = input.Longitude;
+                }
                 match.OrderIndex = orderIndex;
                 unmatchedExisting.Remove(match);
             }
@@ -345,6 +354,8 @@ public class AdminRoutesController : ControllerBase
                     Type = type,
                     Name = name,
                     Address = address,
+                    Latitude = input.Latitude,
+                    Longitude = input.Longitude,
                     OrderIndex = orderIndex
                 });
             }
