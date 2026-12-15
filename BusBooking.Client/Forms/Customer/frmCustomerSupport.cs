@@ -141,7 +141,50 @@ public class frmCustomerSupport : Form
             Padding = new Padding(14)
         };
 
+        var pnlQuick = new DoubleBufferedFlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 44,
+            BackColor = AppTheme.SubtleBg,
+            Padding = new Padding(14, 6, 14, 6),
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            AutoScroll = true
+        };
+        string[] quickQuestions =
+        {
+            "Kiểm tra vé của tôi",
+            "Điều kiện hủy vé",
+            "Lịch chạy & giá vé",
+            "Đặt xe trung chuyển",
+            "Thanh toán VietQR",
+            "Gặp nhân viên"
+        };
+        foreach (string q in quickQuestions)
+        {
+            var chip = new ModernButton
+            {
+                Text = q,
+                FillColor = AppTheme.PrimarySoft,
+                HoverColor = Color.FromArgb(219, 234, 254),
+                ForeColor = AppTheme.Primary,
+                AutoSize = true,
+                MinimumSize = new Size(0, 28),
+                Height = 28,
+                Padding = new Padding(10, 0, 10, 0),
+                Margin = new Padding(0, 0, 8, 0),
+                Font = AppTheme.CaptionFont
+            };
+            chip.Click += async (_, _) =>
+            {
+                _txtMessage.Text = q;
+                await SendAsync();
+            };
+            pnlQuick.Controls.Add(chip);
+        }
+
         card.Controls.Add(_flowMessages);
+        card.Controls.Add(pnlQuick);
         card.Controls.Add(pnlBottom);
         card.Controls.Add(pnlHeader);
         Controls.Add(card);
@@ -244,7 +287,8 @@ public class frmCustomerSupport : Form
             return;
 
         bool isMe = string.Equals(msg.SenderRole, UserRoles.Customer, StringComparison.OrdinalIgnoreCase);
+        bool isAi = string.Equals(msg.SenderRole, "AI", StringComparison.OrdinalIgnoreCase);
         int rowW = Math.Max(420, _flowMessages.ClientSize.Width - 36);
-        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW));
+        _flowMessages.Controls.Add(new ChatBubbleControl(msg, isMe, rowW, isAi ? "Trợ lý AI" : "Hỗ trợ"));
     }
 }

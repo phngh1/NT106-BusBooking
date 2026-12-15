@@ -41,9 +41,14 @@ public class ChatBubbleControl : Panel
             UseMnemonic = false
         };
 
+        bool showCustomAiLabel = string.Equals(msg.SenderRole, "AI", StringComparison.OrdinalIgnoreCase);
+        string displayAuthor = showCustomAiLabel
+            ? "Trợ lý AI BusBooking"
+            : (isMe ? "Bạn" : senderLabel);
+
         var lblTime = new Label
         {
-            Text = $"{(isMe ? "Bạn" : senderLabel)} • {msg.SentAt:HH:mm dd/MM}",
+            Text = $"{displayAuthor} • {msg.SentAt:HH:mm dd/MM}",
             Font = AppTheme.CaptionFont,
             ForeColor = isMe ? Color.FromArgb(224, 231, 255) : AppTheme.TextMuted,
             BackColor = bubble.SurfaceColor,

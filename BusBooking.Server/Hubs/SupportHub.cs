@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using BusBooking.Server.Data;
 using BusBooking.Server.Entities;
+using BusBooking.Server.Services;
 using BusBooking.Shared.DTOs;
 using BusBooking.Shared.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -13,11 +14,13 @@ namespace BusBooking.Server.Hubs;
 public class SupportHub : Hub
 {
     private readonly BusBookingDbContext _db;
+    private readonly IAiSupportService _aiSupportService;
     private readonly ILogger<SupportHub> _logger;
 
-    public SupportHub(BusBookingDbContext db, ILogger<SupportHub> logger)
+    public SupportHub(BusBookingDbContext db, IAiSupportService aiSupportService, ILogger<SupportHub> logger)
     {
         _db = db;
+        _aiSupportService = aiSupportService;
         _logger = logger;
     }
 
@@ -99,6 +102,21 @@ public class SupportHub : Hub
             ? await _db.SupportTickets.FirstOrDefaultAsync(t => t.Id == ticketId)
             : null;
 
+        if (ticket != null && isCustomer && ticket.CustomerId != userId)
+        {
+            // Ngăn khách hàng gửi tin nhắn vào ticket của người khác
+            return;
+        }
+
+        if (ticket != null && ticket.Status == SupportTicketStatuses.Resolved)
+        {
+            if (!isCustomer)
+                return;
+
+            // Nếu ticket cũ đã xử lý xong mà khách nhắn tiếp, tự mở ticket mới thay vì bỏ qua tin nhắn
+            ticket = null;
+        }
+
         if (ticket == null)
         {
             if (!isCustomer)
@@ -124,13 +142,6 @@ public class SupportHub : Hub
                 await _db.SaveChangesAsync();
             }
         }
-        else if (isCustomer && ticket.CustomerId != userId)
-        {
-            // Ngăn khách hàng gửi tin nhắn vào ticket của người khác
-            return;
-        }
-        if (ticket.Status == SupportTicketStatuses.Resolved)
-            return;
         var message = new SupportMessage
         {
             SupportTicketId = ticket.Id,
@@ -169,5 +180,16 @@ public class SupportHub : Hub
         // Đẩy tin nhắn đúng cho khách hàng chủ ticket và nhóm nhân viên hỗ trợ
         await Clients.Group($"user_{ticket.CustomerId}").SendAsync("ReceiveMessage", dto);
         await Clients.Group("staff_group").SendAsync("ReceiveMessage", dto);
+
+        // AI trực chat hỗ trợ bước 1 (khi ticket chưa có nhân viên tiếp nhận)
+        if (isCustomer && !ticket.HandlerId.HasValue)
+        {
+            var aiDto = await _aiSupportService.TryGenerateTier1ReplyAsync(ticket.Id, ticket.CustomerId, message.Content);
+            if (aiDto != null)
+            {
+                await Clients.Group($"user_{ticket.CustomerId}").SendAsync("ReceiveMessage", aiDto);
+                await Clients.Group("staff_group").SendAsync("ReceiveMessage", aiDto);
+            }
+        }
     }
 }
