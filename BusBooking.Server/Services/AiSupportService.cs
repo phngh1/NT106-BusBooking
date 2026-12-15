@@ -46,7 +46,6 @@ public class AiSupportService : IAiSupportService
 
         // Truy vấn dữ liệu thật từ Database để trả lời chính xác theo nghiệp vụ
         var now = DateTime.Now;
-        double maxShuttleRadiusKm = _configuration.GetValue("Shuttle:MaxRadiusKm", 15.0);
 
         var customerTickets = await _db.Tickets
             .AsNoTracking()
@@ -60,8 +59,7 @@ public class AiSupportService : IAiSupportService
                 t.Trip.DepartureTime,
                 t.Seat.SeatCode,
                 t.Status,
-                t.TotalAmount,
-                t.ShuttleAddress))
+                t.TotalAmount))
             .ToListAsync(ct);
 
         var upcomingTrips = await _db.Trips
@@ -87,7 +85,7 @@ public class AiSupportService : IAiSupportService
         }
         else
         {
-            replyText = BuildDatabaseGroundedReply(customerMessage, customerTickets, upcomingTrips, maxShuttleRadiusKm, now);
+            replyText = BuildDatabaseGroundedReply(customerMessage, customerTickets, upcomingTrips, now);
         }
 
         var botUser = await EnsureBotUserAsync(ct);
@@ -157,7 +155,6 @@ public class AiSupportService : IAiSupportService
         string question,
         IReadOnlyList<CustomerTicketSnapshot> tickets,
         IReadOnlyList<UpcomingTripSnapshot> trips,
-        double maxShuttleRadiusKm,
         DateTime now)
     {
         string q = RemoveDiacritics(question).ToLowerInvariant();
@@ -194,17 +191,9 @@ public class AiSupportService : IAiSupportService
             sb.AppendLine($"Em đã tra cứu {tickets.Count} vé gần nhất của anh/chị:");
             foreach (var tk in tickets.Take(5))
             {
-                sb.Append($"• {tk.TicketCode} | {tk.RouteName} ({tk.TripCode}) | Ghế {tk.SeatCode} | {tk.DepartureTime:HH:mm dd/MM} | {tk.Status} ({tk.TotalAmount:N0}đ)");
-                if (!string.IsNullOrWhiteSpace(tk.ShuttleAddress))
-                    sb.Append($" | Trung chuyển: {tk.ShuttleAddress}");
-                sb.AppendLine();
+                sb.AppendLine($"• {tk.TicketCode} | {tk.RouteName} ({tk.TripCode}) | Ghế {tk.SeatCode} | {tk.DepartureTime:HH:mm dd/MM} | {tk.Status} ({tk.TotalAmount:N0}đ)");
             }
             return sb.ToString().Trim();
-        }
-
-        if (q.Contains("trung chuyen") || q.Contains("don tan noi") || q.Contains("ban kinh") || q.Contains("ban do"))
-        {
-            return $"BusBooking hỗ trợ đặt xe trung chuyển tận nơi miễn phí trong bán kính tối đa {maxShuttleRadiusKm:0.##} km tính từ điểm đón của tuyến. Khi chọn ghế ở màn hình Đặt vé, anh/chị tích chọn 'Đón trung chuyển tận nơi' và chọn vị trí trên bản đồ để hệ thống kiểm tra khoảng cách tự động ạ.";
         }
 
         if (q.Contains("thanh toan") || q.Contains("vietqr") || q.Contains("chuyen khoan"))
@@ -236,7 +225,7 @@ public class AiSupportService : IAiSupportService
         return "Xin chào anh/chị! Em là Trợ lý AI BusBooking (hỗ trợ bước 1). Em có thể tra cứu trực tiếp từ dữ liệu hệ thống giúp anh/chị:\n" +
                "• Kiểm tra thông tin vé đã đặt & điều kiện hủy vé (trước >=12h)\n" +
                "• Tra cứu lịch chạy, giá vé, số ghế trống các tuyến xe\n" +
-               "• Hướng dẫn thanh toán VietQR & đặt xe trung chuyển theo bán kính\n" +
+               "• Hướng dẫn thanh toán VietQR\n" +
                "Hoặc anh/chị nhắn 'gặp nhân viên' để kết nối với tư vấn viên trực tiếp ạ.";
     }
 
@@ -247,8 +236,7 @@ public class AiSupportService : IAiSupportService
         DateTime DepartureTime,
         string SeatCode,
         string Status,
-        decimal TotalAmount,
-        string? ShuttleAddress);
+        decimal TotalAmount);
 
     private sealed record UpcomingTripSnapshot(
         string TripCode,

@@ -468,6 +468,34 @@ public class AdminTripsController : ControllerBase
         return Ok(ApiResponse<AdminTripDetailDto>.Ok(trip, "Thành công"));
     }
 
+    // 28b. GET /api/admin/trips/{tripId}/passengers (Xem DS hành khách & điểm đón trung chuyển trên chuyến)
+    [HttpGet("{tripId:int}/passengers")]
+    public async Task<IActionResult> GetTripPassengers(int tripId, CancellationToken ct)
+    {
+        bool exists = await _db.Trips.AsNoTracking().AnyAsync(tr => tr.Id == tripId, ct);
+        if (!exists)
+            return NotFound(ApiResponse.Fail("Không tìm thấy chuyến xe"));
+
+        var passengers = await _db.Tickets
+            .AsNoTracking()
+            .Where(tk => tk.TripId == tripId && tk.Status != TicketStatuses.Cancelled)
+            .OrderBy(tk => tk.Seat.SeatCode)
+            .Select(tk => new TripPassengerDto
+            {
+                TicketId = tk.Id,
+                TicketCode = tk.TicketCode,
+                SeatCode = tk.Seat.SeatCode,
+                PassengerName = tk.PassengerName,
+                PassengerPhone = tk.PassengerPhone,
+                PickupPoint = tk.PickupPoint.Name,
+                DropoffPoint = tk.DropoffPoint.Name,
+                Status = tk.Status
+            })
+            .ToListAsync(ct);
+
+        return Ok(ApiResponse<List<TripPassengerDto>>.Ok(passengers, "Thành công"));
+    }
+
     // 29. PUT /api/admin/trips/{tripId}
     [HttpPut("{tripId:int}")]
     [Authorize(Roles = UserRoles.Admin)] // Support chỉ được xem chuyến & sơ đồ ghế

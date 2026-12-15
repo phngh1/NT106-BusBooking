@@ -54,12 +54,12 @@ public class formQuanLyChuyenXe : Form
         _txtCode = new ModernTextBox
         {
             Location = new Point(0, 8),
-            Size = new Size(160, 40),
+            Size = new Size(145, 40),
             Icon = IconChar.Search,
             PlaceholderText = "Mã chuyến"
         };
 
-        _cbStatus = UiHelper.CreateStyledComboBox(170, 11, 145);
+        _cbStatus = UiHelper.CreateStyledComboBox(152, 11, 155);
         _cbStatus.Items.AddRange(new object[]
         {
             "Tất cả trạng thái",
@@ -78,8 +78,8 @@ public class formQuanLyChuyenXe : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Location = new Point(330, 9),
-            Size = new Size(100, 38)
+            Location = new Point(314, 9),
+            Size = new Size(88, 38)
         };
         _btnSearch.Click += async (_, _) => { await LoadAsync(); };
 
@@ -90,9 +90,8 @@ public class formQuanLyChuyenXe : Form
             IconSize = 13,
             FillColor = AppTheme.Accent,
             HoverColor = AppTheme.AccentHover,
-            Size = new Size(170, 38),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 170, 9)
+            Size = new Size(160, 38),
+            Margin = new Padding(0)
         };
         _btnAdd.Click += async (_, _) =>
         {
@@ -108,24 +107,12 @@ public class formQuanLyChuyenXe : Form
             IconSize = 13,
             FillColor = AppTheme.Primary,
             HoverColor = AppTheme.PrimaryHover,
-            Size = new Size(170, 38),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 350, 9)
+            Size = new Size(145, 38),
+            Margin = new Padding(0, 0, 6, 0)
         };
         _btnEdit.Click += async (_, _) => await EditSelectedAsync();
 
-        _btnViewSeats = new ModernButton
-        {
-            Text = "Sơ đồ ghế",
-            Icon = IconChar.Chair,
-            IconSize = 13,
-            FillColor = AppTheme.SubtleBg,
-            HoverColor = AppTheme.CardBorder,
-            ForeColor = AppTheme.TextSecondary,
-            Size = new Size(140, 38),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 670, 9)
-        };
+        _btnViewSeats = new ModernButton { Visible = false };
 
         _btnBatchAdd = new ModernButton
         {
@@ -135,9 +122,8 @@ public class formQuanLyChuyenXe : Form
             FillColor = AppTheme.PrimarySoft,
             HoverColor = Color.FromArgb(219, 234, 254),
             ForeColor = AppTheme.Primary,
-            Size = new Size(150, 38),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
-            Location = new Point(toolbar.Width - 510, 9)
+            Size = new Size(155, 38),
+            Margin = new Padding(0, 0, 6, 0)
         };
         _btnBatchAdd.Click += async (_, _) =>
         {
@@ -146,9 +132,25 @@ public class formQuanLyChuyenXe : Form
                 await LoadAsync();
         };
 
+        var rightActions = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = AppTheme.CardSurface,
+            Padding = new Padding(0, 9, 0, 0),
+            Margin = new Padding(0)
+        };
+        rightActions.Controls.AddRange(new Control[]
+        {
+            _btnBatchAdd, _btnEdit, _btnAdd
+        });
+
         toolbar.Controls.AddRange(new Control[]
         {
-            _txtCode, _cbStatus, _btnSearch, _btnViewSeats, _btnBatchAdd, _btnEdit, _btnAdd
+            _txtCode, _cbStatus, _btnSearch, rightActions
         });
 
         _dgv = new DataGridView { Dock = DockStyle.Fill };

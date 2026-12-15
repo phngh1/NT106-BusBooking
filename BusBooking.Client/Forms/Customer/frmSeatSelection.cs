@@ -14,13 +14,6 @@ public class frmSeatSelection : Form
     private readonly BusChassisControl _chassis;
     private readonly ComboBox _cbPickup;
     private readonly ComboBox _cbDropoff;
-    private readonly CheckBox _chkShuttle;
-    private readonly ModernButton _btnPickShuttleMap;
-    private readonly Label _lblShuttleInfo;
-    private string? _shuttleAddress;
-    private double? _shuttleLat;
-    private double? _shuttleLng;
-    private double? _shuttleDistanceKm;
     private readonly ModernTextBox _txtName;
     private readonly ModernTextBox _txtPhone;
     private readonly ModernTextBox _txtEmail;
@@ -229,86 +222,6 @@ public class frmSeatSelection : Form
         _cbPickup = UiHelper.CreateStyledComboBox(20, y + 20, 342);
         pnlRightCard.Controls.Add(_cbPickup);
 
-        y += 62;
-        _chkShuttle = new CheckBox
-        {
-            Text = "Đón trung chuyển tận nơi (≤ 15 km)",
-            Font = AppTheme.BodyBoldFont,
-            ForeColor = AppTheme.PrimaryDark,
-            BackColor = AppTheme.CardSurface,
-            AutoSize = true,
-            Location = new Point(20, y)
-        };
-        _btnPickShuttleMap = new ModernButton
-        {
-            Text = "Chọn bản đồ",
-            Icon = IconChar.MapMarkedAlt,
-            IconSize = 13,
-            FillColor = AppTheme.PrimarySoft,
-            HoverColor = Color.FromArgb(219, 234, 254),
-            ForeColor = AppTheme.Primary,
-            Location = new Point(20, y + 24),
-            Size = new Size(138, 32),
-            Enabled = false
-        };
-        _lblShuttleInfo = new Label
-        {
-            Text = "Chưa chọn vị trí trung chuyển",
-            Font = AppTheme.CaptionFont,
-            ForeColor = AppTheme.TextMuted,
-            BackColor = AppTheme.CardSurface,
-            Location = new Point(164, y + 24),
-            Size = new Size(198, 34)
-        };
-
-        _chkShuttle.CheckedChanged += (_, _) =>
-        {
-            _btnPickShuttleMap.Enabled = _chkShuttle.Checked;
-            if (!_chkShuttle.Checked)
-            {
-                _shuttleAddress = null;
-                _shuttleLat = null;
-                _shuttleLng = null;
-                _shuttleDistanceKm = null;
-                _lblShuttleInfo.Text = "Chưa chọn vị trí trung chuyển";
-                _lblShuttleInfo.ForeColor = AppTheme.TextMuted;
-            }
-        };
-        _cbPickup.SelectedIndexChanged += (_, _) =>
-        {
-            if (_shuttleLat.HasValue)
-            {
-                _shuttleAddress = null;
-                _shuttleLat = null;
-                _shuttleLng = null;
-                _shuttleDistanceKm = null;
-                _lblShuttleInfo.Text = "Điểm đón đổi, vui lòng chọn lại bản đồ";
-                _lblShuttleInfo.ForeColor = AppTheme.DangerFg;
-            }
-        };
-        _btnPickShuttleMap.Click += (_, _) =>
-        {
-            if (_cbPickup.SelectedItem is not RoutePointDto pickupPoint)
-            {
-                UiHelper.ShowError("Vui lòng chọn điểm đón trước.", this);
-                return;
-            }
-            using var dlg = new frmShuttleMapDialog(pickupPoint, _shuttleAddress, _shuttleLat, _shuttleLng);
-            if (dlg.ShowDialog(this) == DialogResult.OK && dlg.SelectedLat.HasValue && dlg.SelectedLng.HasValue)
-            {
-                _shuttleAddress = dlg.SelectedAddress;
-                _shuttleLat = dlg.SelectedLat;
-                _shuttleLng = dlg.SelectedLng;
-                _shuttleDistanceKm = dlg.DistanceKm;
-                _lblShuttleInfo.Text = $"{_shuttleAddress} ({_shuttleDistanceKm:0.##} km)";
-                _lblShuttleInfo.ForeColor = AppTheme.SuccessFg;
-            }
-        };
-
-        pnlRightCard.Controls.Add(_chkShuttle);
-        pnlRightCard.Controls.Add(_btnPickShuttleMap);
-        pnlRightCard.Controls.Add(_lblShuttleInfo);
-
         y += 66;
         pnlRightCard.Controls.Add(UiHelper.CreateFieldLabel("ĐIỂM TRẢ", 20, y));
         _cbDropoff = UiHelper.CreateStyledComboBox(20, y + 20, 342);
@@ -502,12 +415,6 @@ public class frmSeatSelection : Form
             return;
         }
 
-        if (_chkShuttle.Checked && (string.IsNullOrWhiteSpace(_shuttleAddress) || !_shuttleLat.HasValue || !_shuttleLng.HasValue))
-        {
-            UiHelper.ShowError("Vui lòng chọn vị trí đón trung chuyển hợp lệ trên bản đồ.", this);
-            return;
-        }
-
         await UiHelper.RunButtonActionAsync(_btnBook, "Đang tạo đơn...", async () =>
         {
             var req = new CreateBookingRequest
@@ -518,10 +425,7 @@ public class frmSeatSelection : Form
                 PassengerPhone = phone,
                 PassengerEmail = string.IsNullOrWhiteSpace(email) ? null : email,
                 PickupPointId = pickup.Id,
-                DropoffPointId = dropoff.Id,
-                ShuttleAddress = _chkShuttle.Checked ? _shuttleAddress : null,
-                ShuttleLat = _chkShuttle.Checked ? _shuttleLat : null,
-                ShuttleLng = _chkShuttle.Checked ? _shuttleLng : null
+                DropoffPointId = dropoff.Id
             };
 
             var res = await ApiClient.PostAsync<BookingResponseData>("api/bookings", req);

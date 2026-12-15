@@ -97,6 +97,18 @@ public class CreateTripResponseData
     public string TripCode { get; set; } = string.Empty;
 }
 
+public class TripPassengerDto
+{
+    public int TicketId { get; set; }
+    public string TicketCode { get; set; } = string.Empty;
+    public string SeatCode { get; set; } = string.Empty;
+    public string PassengerName { get; set; } = string.Empty;
+    public string PassengerPhone { get; set; } = string.Empty;
+    public string PickupPoint { get; set; } = string.Empty;
+    public string DropoffPoint { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+}
+
 public class BatchCreateTripsRequest
 {
     public int RouteId { get; set; }
@@ -272,8 +284,6 @@ public class AdminTicketDetailDto
     public PassengerInfoDto Passenger { get; set; } = new();
     public string PickupPoint { get; set; } = string.Empty;
     public string DropoffPoint { get; set; } = string.Empty;
-    public string? ShuttleAddress { get; set; }
-    public double? ShuttleDistanceKm { get; set; }
     public decimal TotalAmount { get; set; }
 
     // Thông tin hủy (chỉ có khi vé đã bị hủy bởi nhân viên).
@@ -301,9 +311,6 @@ public class CounterBookingRequest
     public string? PassengerEmail { get; set; }
     public int PickupPointId { get; set; }
     public int DropoffPointId { get; set; }
-    public string? ShuttleAddress { get; set; }
-    public double? ShuttleLat { get; set; }
-    public double? ShuttleLng { get; set; }
     public string? PaymentMethod { get; set; }
 }
 

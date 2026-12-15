@@ -25,8 +25,6 @@ public class frmTicketDetail : Form
         Passenger = detail.Passenger,
         PickupPoint = detail.PickupPoint,
         DropoffPoint = detail.DropoffPoint,
-        ShuttleAddress = detail.ShuttleAddress,
-        ShuttleDistanceKm = detail.ShuttleDistanceKm,
         TotalAmount = detail.TotalAmount,
         PaymentMethod = string.IsNullOrWhiteSpace(detail.PaymentMethod) ? $"Kênh: {detail.Channel}" : detail.PaymentMethod
     })
@@ -132,11 +130,7 @@ public class frmTicketDetail : Form
         AddInfo("Giờ khởi hành", detail.Trip.DepartureTime.ToString("HH:mm - dd/MM/yyyy"));
         AddInfo("Biển số xe & Vị trí ghế", $"{detail.Trip.VehiclePlate}  •  Ghế {detail.SeatCode}", AppTheme.Primary);
         AddInfo("Hành khách", $"{detail.Passenger.Name} ({detail.Passenger.Phone})");
-        string pickupText = !string.IsNullOrWhiteSpace(detail.ShuttleAddress)
-            ? $"{detail.PickupPoint} (Trung chuyển: {detail.ShuttleAddress}" +
-              (detail.ShuttleDistanceKm.HasValue ? $" - {detail.ShuttleDistanceKm.Value:0.##} km)" : ")")
-            : detail.PickupPoint;
-        AddInfo("Điểm đón", pickupText);
+        AddInfo("Điểm đón", detail.PickupPoint);
         AddInfo("Điểm trả", detail.DropoffPoint);
         AddInfo("Tổng tiền", $"{AppTheme.FormatVnd(detail.TotalAmount)}", AppTheme.Accent);
 
