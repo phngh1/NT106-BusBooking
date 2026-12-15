@@ -125,8 +125,6 @@ public class TicketsController : ControllerBase
             },
             PickupPoint = ticket.PickupPoint.Name,
             DropoffPoint = ticket.DropoffPoint.Name,
-            ShuttleAddress = ticket.ShuttleAddress,
-            ShuttleDistanceKm = ticket.ShuttleDistanceKm,
             TotalAmount = ticket.TotalAmount,
             PaymentMethod = ticket.PaymentMethod ?? PaymentMethods.VietQR,
             PaidAt = ticket.PaidAt

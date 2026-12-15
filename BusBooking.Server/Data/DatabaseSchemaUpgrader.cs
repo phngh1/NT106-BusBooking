@@ -79,30 +79,12 @@ IF COL_LENGTH(N'Tickets', N'CancelledByName') IS NULL
 IF COL_LENGTH(N'Tickets', N'CancelReason') IS NULL
     ALTER TABLE [Tickets] ADD [CancelReason] NVARCHAR(500) NULL;", ct);
 
-        // Tọa độ điểm đón/trả & thông tin đặt xe trung chuyển tận nơi theo bán kính.
+        // Tọa độ điểm đón/trả trên RoutePoints.
         await db.Database.ExecuteSqlRawAsync(@"
 IF COL_LENGTH(N'RoutePoints', N'Latitude') IS NULL
     ALTER TABLE [RoutePoints] ADD [Latitude] FLOAT NULL;
 IF COL_LENGTH(N'RoutePoints', N'Longitude') IS NULL
-    ALTER TABLE [RoutePoints] ADD [Longitude] FLOAT NULL;
-
-IF COL_LENGTH(N'Orders', N'ShuttleAddress') IS NULL
-    ALTER TABLE [Orders] ADD [ShuttleAddress] NVARCHAR(300) NULL;
-IF COL_LENGTH(N'Orders', N'ShuttleLat') IS NULL
-    ALTER TABLE [Orders] ADD [ShuttleLat] FLOAT NULL;
-IF COL_LENGTH(N'Orders', N'ShuttleLng') IS NULL
-    ALTER TABLE [Orders] ADD [ShuttleLng] FLOAT NULL;
-IF COL_LENGTH(N'Orders', N'ShuttleDistanceKm') IS NULL
-    ALTER TABLE [Orders] ADD [ShuttleDistanceKm] FLOAT NULL;
-
-IF COL_LENGTH(N'Tickets', N'ShuttleAddress') IS NULL
-    ALTER TABLE [Tickets] ADD [ShuttleAddress] NVARCHAR(300) NULL;
-IF COL_LENGTH(N'Tickets', N'ShuttleLat') IS NULL
-    ALTER TABLE [Tickets] ADD [ShuttleLat] FLOAT NULL;
-IF COL_LENGTH(N'Tickets', N'ShuttleLng') IS NULL
-    ALTER TABLE [Tickets] ADD [ShuttleLng] FLOAT NULL;
-IF COL_LENGTH(N'Tickets', N'ShuttleDistanceKm') IS NULL
-    ALTER TABLE [Tickets] ADD [ShuttleDistanceKm] FLOAT NULL;", ct);
+    ALTER TABLE [RoutePoints] ADD [Longitude] FLOAT NULL;", ct);
 
         await db.Database.ExecuteSqlRawAsync(@"
 UPDATE [RoutePoints] SET [Latitude] = 10.8794, [Longitude] = 106.8143 WHERE [Latitude] IS NULL AND [Name] LIKE N'%Miền Đông Mới%';

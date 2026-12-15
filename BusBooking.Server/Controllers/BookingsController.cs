@@ -29,22 +29,19 @@ public class BookingsController : ControllerBase
     private readonly ISeatLockService _seatLockService;
     private readonly IHubContext<SupportHub> _hubContext;
     private readonly ISeatBroadcaster _seatBroadcaster;
-    private readonly IShuttleLocationService _shuttleLocationService;
 
     public BookingsController(
         BusBookingDbContext db,
         IVietQrService vietQrService,
         ISeatLockService seatLockService,
         IHubContext<SupportHub> hubContext,
-        ISeatBroadcaster seatBroadcaster,
-        IShuttleLocationService shuttleLocationService)
+        ISeatBroadcaster seatBroadcaster)
     {
         _db = db;
         _vietQrService = vietQrService;
         _seatLockService = seatLockService;
         _hubContext = hubContext;
         _seatBroadcaster = seatBroadcaster;
-        _shuttleLocationService = shuttleLocationService;
     }
 
     // 14. POST /api/bookings
@@ -108,27 +105,6 @@ public class BookingsController : ControllerBase
 
         if (!validPickup || !validDropoff)
             return NotFound(ApiResponse.Fail("Không tìm thấy điểm đón hoặc điểm trả hợp lệ cho tuyến xe"));
-
-        string? shuttleAddress = string.IsNullOrWhiteSpace(request.ShuttleAddress) ? null : request.ShuttleAddress.Trim();
-        double? shuttleLat = request.ShuttleLat;
-        double? shuttleLng = request.ShuttleLng;
-        double? shuttleDistanceKm = null;
-
-        bool wantsShuttle = shuttleAddress != null || shuttleLat.HasValue || shuttleLng.HasValue;
-        if (wantsShuttle)
-        {
-            if (shuttleAddress == null || !shuttleLat.HasValue || !shuttleLng.HasValue)
-                return BadRequest(ApiResponse.Fail("Vui lòng chọn vị trí trung chuyển trên bản đồ và nhập địa chỉ đón"));
-
-            var (ok, checkData, checkMsg) = await _shuttleLocationService.CheckShuttleRadiusAsync(
-                request.PickupPointId, shuttleLat.Value, shuttleLng.Value, ct);
-            if (!ok || checkData == null)
-                return BadRequest(ApiResponse.Fail(checkMsg));
-            if (!checkData.IsSupported)
-                return BadRequest(ApiResponse.Fail(checkData.Message));
-
-            shuttleDistanceKm = checkData.DistanceKm;
-        }
 
         await _seatLockService.ReleaseExpiredLocksAsync(request.TripId, ct);
 
@@ -209,10 +185,6 @@ public class BookingsController : ControllerBase
                 Channel = channel,
                 Status = TicketStatuses.PendingPayment,
                 PaymentMethod = PaymentMethods.VietQR,
-                ShuttleAddress = shuttleAddress,
-                ShuttleLat = shuttleLat,
-                ShuttleLng = shuttleLng,
-                ShuttleDistanceKm = shuttleDistanceKm,
                 CreatedAt = now
             };
 
@@ -230,10 +202,6 @@ public class BookingsController : ControllerBase
                     PassengerEmail = passengerEmail,
                     PickupPointId = request.PickupPointId,
                     DropoffPointId = request.DropoffPointId,
-                    ShuttleAddress = shuttleAddress,
-                    ShuttleLat = shuttleLat,
-                    ShuttleLng = shuttleLng,
-                    ShuttleDistanceKm = shuttleDistanceKm,
                     TotalAmount = pricePerSeat,
                     Channel = channel,
                     Status = TicketStatuses.PendingPayment,

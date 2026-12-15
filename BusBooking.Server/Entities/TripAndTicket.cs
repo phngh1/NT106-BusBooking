@@ -87,12 +87,6 @@ public class Ticket
     public int PickupPointId { get; set; }
     public int DropoffPointId { get; set; }
 
-    [MaxLength(300)]
-    public string? ShuttleAddress { get; set; }
-    public double? ShuttleLat { get; set; }
-    public double? ShuttleLng { get; set; }
-    public double? ShuttleDistanceKm { get; set; }
-
     public decimal TotalAmount { get; set; }
 
     [Required, MaxLength(20)]

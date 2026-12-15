@@ -87,8 +87,6 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                 o.TotalAmount,
                 o.Status,
                 o.PaidAt,
-                o.ShuttleAddress,
-                o.ShuttleDistanceKm,
                 TripCode = o.Trip.TripCode,
                 DepartureTime = o.Trip.DepartureTime,
                 EstimatedArrival = o.Trip.EstimatedArrival,
@@ -360,11 +358,6 @@ public class PaymentConfirmationService : IPaymentConfirmationService
             string transRow = transId.HasValue
                 ? $"<tr><td style=\"padding:4px 0;color:#64748b;\">Mã giao dịch SePay</td><td style=\"padding:4px 0;\">{transId.Value}</td></tr>"
                 : string.Empty;
-            string shuttleRow = !string.IsNullOrWhiteSpace(orderInfo.ShuttleAddress)
-                ? $"<tr><td style=\"padding:4px 0;color:#64748b;\">Trung chuyển tận nơi</td><td style=\"padding:4px 0;\"><b>{H(orderInfo.ShuttleAddress)}</b>" +
-                  (orderInfo.ShuttleDistanceKm.HasValue ? $" ({orderInfo.ShuttleDistanceKm.Value:0.##} km)" : "") +
-                  "</td></tr>"
-                : string.Empty;
 
             string subject = $"[BusBooking] Vé điện tử & Mã QR đơn hàng {orderInfo.OrderCode}";
             string body = $"""
@@ -394,7 +387,6 @@ public class PaymentConfirmationService : IPaymentConfirmationService
                             <tr><td style="padding:4px 0;color:#64748b;">Dự kiến đến</td><td style="padding:4px 0;">{orderInfo.EstimatedArrival:HH:mm dd/MM/yyyy}</td></tr>
                             <tr><td style="padding:4px 0;color:#64748b;">Điểm đón</td><td style="padding:4px 0;">{H(pickupText)}</td></tr>
                             <tr><td style="padding:4px 0;color:#64748b;">Điểm trả</td><td style="padding:4px 0;">{H(dropoffText)}</td></tr>
-                            {shuttleRow}
                             {transRow}
                           </table>
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border:1px solid #e2e8f0;border-radius:8px;">

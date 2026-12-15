@@ -156,7 +156,6 @@ public class frmCustomerSupport : Form
             "Kiểm tra vé của tôi",
             "Điều kiện hủy vé",
             "Lịch chạy & giá vé",
-            "Đặt xe trung chuyển",
             "Thanh toán VietQR",
             "Gặp nhân viên"
         };

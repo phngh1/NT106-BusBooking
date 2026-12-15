@@ -71,9 +71,6 @@ public class CreateBookingRequest
     public string? PassengerEmail { get; set; }
     public int PickupPointId { get; set; }
     public int DropoffPointId { get; set; }
-    public string? ShuttleAddress { get; set; }
-    public double? ShuttleLat { get; set; }
-    public double? ShuttleLng { get; set; }
 }
 
 /// <summary>Một vé (một ghế) nằm trong đơn hàng.</summary>
@@ -157,8 +154,6 @@ public class TicketDetailDto
     public PassengerInfoDto Passenger { get; set; } = new();
     public string PickupPoint { get; set; } = string.Empty;
     public string DropoffPoint { get; set; } = string.Empty;
-    public string? ShuttleAddress { get; set; }
-    public double? ShuttleDistanceKm { get; set; }
     public decimal TotalAmount { get; set; }
     public string PaymentMethod { get; set; } = string.Empty;
     public DateTime? PaidAt { get; set; }
@@ -183,29 +178,4 @@ public class TripLocationsResponseData
 {
     public List<string> Origins { get; set; } = new();
     public List<string> Destinations { get; set; } = new();
-}
-
-// ---------------- SHUTTLE & GEOLOCATION ----------------
-public class GeocodeResultDto
-{
-    public string DisplayName { get; set; } = string.Empty;
-    public double Latitude { get; set; }
-    public double Longitude { get; set; }
-}
-
-public class ShuttleCheckRequest
-{
-    public int PickupPointId { get; set; }
-    public double Latitude { get; set; }
-    public double Longitude { get; set; }
-    public string? Address { get; set; }
-}
-
-public class ShuttleCheckResponseData
-{
-    public bool IsSupported { get; set; }
-    public double DistanceKm { get; set; }
-    public double MaxRadiusKm { get; set; }
-    public string PickupPointName { get; set; } = string.Empty;
-    public string Message { get; set; } = string.Empty;
 }
